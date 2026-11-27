@@ -1,5 +1,1782 @@
 ---
-title: "Mini-Project Placeholder"
+title: "Mini-Project #03: Where My People At?"
+subtitle: "Lydia Mei"
 ---
 
-This is a placeholder for STA9750 Mini-Project 3. Check back soon for more!
+## Introduction
+
+This project explores population patterns across the United States, with a focus on New York City and the population of Chinese ancestry. The analysis will examine the distribution of overall population at multiple spatial levels.
+
+The analysis acquires data from three government sources with varying degrees of geographic boundaries:
+
+- United States Census Bureau
+  - Core-Based Statistical Area (CBSA) data for the overall population and the Chinese population across the United States
+  - Census Tract data for all demographic groups and Chinese population in New York City
+  
+- New York City Department of City Planning
+  - Neighborhood Tabulation Area (NTA) data for population patterns across New York City neighborhoods
+
+- NYC Open Data
+  - Primary Land Use Tax Lot Output (PLUTO) data for examining infrastructure characteristics across New York City
+
+<br>
+
+The analytics will include:
+
+- Data Ingest and Cleaning
+- Data Combination and Alignment
+- Descriptive Statistical Analysis
+- Data Visualization
+- Inferential Statistical Analysis and Modeling
+- Travel Publication Entry
+
+The goal of this project is to develop techniques for manipulating and visualizing spatial data.
+
+<br>
+
+## Data Acquisition
+
+#### United States Census Bureau: Core-Based Statistical Area (CBSA)
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+#| message: false
+
+#This function will acquire data from the CSBA Population
+
+library(tidyverse)
+library(stringr)
+library(httr2)
+library(rvest)
+library(skimr)
+library(dplyr)
+library(gt)
+library(ggplot2)
+library(ggiraph)
+library(glue)
+library(patchwork)
+
+load_cbsa_pop <- function(){
+  library(tidyverse)
+  library(tidycensus)
+  library(fs)
+  library(sf)
+  library(readr)
+
+  dir_name <- fs::path("data", "mp03")
+  file_name <- fs::path(dir_name, "cbsa_population.csv")
+  geography_name <- fs::path(dir_name, "cbsa_pop_geo.gpkg")
+
+  if(!dir_exists(dir_name)){
+    dir_create(dir_name, showWarnings = FALSE, recurse = TRUE)
+  }
+
+  if(!file_exists(file_name) || !file_exists(geography_name)){
+
+    cbsa_population <- get_acs(
+      geography = "cbsa",
+      variables = c(total = "B01003_001",
+                    chinese = "B02018_002"),
+      geometry = TRUE,
+      keep_geo_vars = TRUE,
+      year = 2024,
+      survey = "acs5"
+    )
+
+    write_csv(st_drop_geometry(cbsa_population), file_name)
+
+    cbsa_population_geo <- cbsa_population |>
+      select(GEOID, NAME.y, geometry) |>
+      distinct(GEOID, .keep_all = TRUE)
+
+    st_write(cbsa_population_geo, geography_name,
+      delete_dsn = TRUE, quiet = TRUE)
+    }
+
+  cbsa_population <- read_csv(file_name) |>
+    select(-c(CSAFP, GEOIDFQ, NAME.x, LSAD)) |>
+    rename(
+      cbsa_fp = `CBSAFP`,
+      geo_id = `GEOID`,
+      name_lsad = `NAMELSAD`,
+      a_land = `ALAND`,
+      a_water = `AWATER`,
+      name = `NAME.y`)
+
+      
+  cbsa_population_geo <- st_read(geography_name, quiet = TRUE) |>
+    rename(
+        geo_id = `GEOID`,
+        name = `NAME.y`)
+
+  return(list(
+    population = cbsa_population,
+    geography = cbsa_population_geo
+  ))
+}
+
+CBSA_POPULATION <- load_cbsa_pop()
+```
+
+The United States Census Bureau provides population estimates for core-based statistical areas (CBSAs). Core-based statistical areas are geographical regions that consist of one or more counties and have at population of 10,000 or more people.
+
+::: {.callout-note title="View Data Summary" collapse="true"}
+```{r}
+skim(CBSA_POPULATION$population)
+```
+:::
+
+The function retrieves five year population estimates from the 2024 American Community Survey (ACS). CBSA data was obtained for the total population and the population of Chinese ancestry across the United States.
+
+The relevant columns were selected and renamed to establish standardization. After cleaning, the data contains 1,870 records and 9 columns. All the columns except `moe` (Margin of Error) contain complete data.
+
+<br>
+
+#### United States Census Bureau: Census Tract in New York City
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+#| message: false
+
+#This function will acquire NYC Tract Population Breakdown data
+
+load_tract_pop <- function(){
+  library(tidyverse)
+  library(tidycensus)
+  library(fs)
+  library(sf)
+  library(readr)
+
+  dir_name <- fs::path("data", "mp03")
+  file_name <- fs::path(dir_name, "census_tract_population.csv")
+  geography_name <- fs::path(dir_name, "census_tract_pop_geo.gpkg")
+
+  if(!dir_exists(dir_name)){
+    dir_create(dir_name, showWarnings = FALSE, recurse = TRUE)
+  }
+
+  if(!file_exists(file_name) || !file_exists(geography_name)){
+
+    census_tract_population <- get_acs(
+      geography = "tract",
+      variables = c(total = "B01003_001",
+                    chinese = "B02018_002"),
+      state = "New York",
+      county = c("Bronx County",
+                 "Kings County",
+                 "New York County",
+                 "Queens County",
+                 "Richmond County"),
+      geometry = TRUE,
+      keep_geo_vars = TRUE,
+      year = 2024,
+      survey = "acs5"
+    )
+
+    write_csv(st_drop_geometry(census_tract_population), file_name)
+
+      census_tract_population_geo <- census_tract_population |>
+    select(GEOID, NAME.y, geometry) |>
+    distinct(GEOID, .keep_all = TRUE)
+
+    st_write(census_tract_population_geo, geography_name,
+             delete_dsn = TRUE, quiet = TRUE)
+    }
+
+  census_tract_population <- read_csv(file_name) |>
+  mutate(GEOID = as.character(GEOID)) |>
+  select(
+    GEOID, NAME.y, NAMELSAD, STATE_NAME, NAMELSADCO,
+    ALAND, AWATER, variable, estimate, moe, STUSPS) |>
+  rename(
+    geo_id = `GEOID`,
+    name = `NAME.y`,
+    name_lsad = `NAMELSAD`,
+    state_name = `STATE_NAME`,
+    state_abbreviation = `STUSPS`,
+    county_name = `NAMELSADCO`,
+    a_land = `ALAND`,
+    a_water = `AWATER`)
+  
+  census_tract_population_geo <- st_read(geography_name, quiet = TRUE) |>
+    rename(
+      geo_id = `GEOID`,
+      name = `NAME.y`)
+
+  return(list(
+    population = census_tract_population,
+    geography = census_tract_population_geo
+  ))
+}
+
+CENSUS_TRACT_POPULATION <- load_tract_pop()
+```
+
+The next data set was also acquired from the United States Census Bureau. The previous data set included CBSA data, while this data set contains census tract level data for New York City. Census tract data provides a more detailed geographic boundary, which helps examine population patterns within the five boroughs.
+
+::: {.callout-note title="View Data Summary" collapse="true"}
+```{r}
+skim(CENSUS_TRACT_POPULATION$population)
+```
+:::
+
+The function retrieves five year population estimates from the 2024 American Community Survey (ACS). CBSA data was obtained for the total population and the population of Chinese ancestry across the United States.
+
+The data was cleaned by selecting relevant columns and renaming the columns to a standard format. The data set contains 4,654 records and 11 columns. Most columns contain complete data, while the columns with missing values contain only 6 missing records.
+
+<br>
+
+#### New York City Department of City Planning: Neighborhood Tabulation Areas (NTAs) in New York City
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+#| message: false
+#| warning: false
+
+#This function will acquire Neighborhood Tabulation Areas data
+
+load_nyc_nta <- function(){
+
+  library(tidyverse)
+  library(httr2)
+  library(fs)
+  library(sf)
+
+  dir_name <- fs::path("data", "mp03")
+  zip_file <- fs::path(dir_name, "nyc_nta.zip")
+  shp_file <- fs::path(dir_name, "nynta2020_26d", "nynta2020.shp")
+
+  if(!dir_exists(dir_name)){
+    dir_create(dir_name, showWarnings = FALSE, recurse = TRUE)
+  }
+
+  if(!file_exists(shp_file)){
+
+    nta_url <- "https://s-media.nyc.gov/agencies/dcp/assets/files/zip/data-tools/bytes/neighborhood-tabulation-areas/nynta2020_26d.zip"
+
+    if(!file_exists(zip_file)){
+      request(nta_url) |>
+        req_perform(path = zip_file)
+    }
+
+    unzip(zip_file, exdir = dir_name)
+  }
+
+  nyc_nta <- st_read(shp_file, quiet = TRUE) |>
+    rename(boro_code = `BoroCode`,
+           boro_name = `BoroName`,
+           county_fips = `CountyFIPS`,
+           nta_2020 = `NTA2020`,
+           nta_name = `NTAName`,
+           nta_abbreviation = `NTAAbbrev`,
+           nta_type = `NTAType`,
+           cdta_2020 = `CDTA2020`,
+           cdta_name = `CDTAName`,
+           shape_length = `Shape_Leng`,
+           shape_area = `Shape_Area`)
+
+  return(nyc_nta)
+}
+
+NYC_NTA <- load_nyc_nta()
+```
+
+The third data set was obtained from the New York City Department of City Planning. The data provides geographic boundaries for Neighborhood Tabulation Areas (NTAs), which are used to examine patterns at the neighborhood level within New York City.
+
+::: {.callout-note title="View Data Summary" collapse="true"}
+```{r}
+skim(NYC_NTA)
+```
+:::
+
+This data set contains geographic boundaries and neighborhood attributes for total population and the population of Chinese ancestry.
+
+The original columns were renamed to improve consistency and standardization. The data set contains 262 neighborhood records and 12 columns. All columns contain complete data, with no missing values.
+
+<br>
+
+#### NYC Open Data: Primary Land Use Tax Lot Output (PLUTO) in New York City
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+#| message: false
+
+load_nyc_pluto <- function(){
+
+  library(tidyverse)
+  library(httr2)
+  library(fs)
+  library(dplyr)
+  library(readr)
+
+  dir_name <- fs::path("data", "mp03")
+  file_name <- fs::path(dir_name, "nyc_pluto.csv")
+
+  if(!dir_exists(dir_name)){
+    dir_create(dir_name, showWarnings = FALSE, recurse = TRUE)
+  }
+
+  if(!file_exists(file_name)){
+
+    ENDPOINT <- "https://data.cityofnewyork.us/resource/64uk-42ks.csv"
+
+    BATCH_SIZE <- 50000
+    OFFSET <- 0
+    END_OF_EXPORT <- FALSE
+    ALL_DATA <- list()
+
+    while(!END_OF_EXPORT){
+
+      cat("Requesting items", OFFSET, "to", BATCH_SIZE + OFFSET, "\n")
+
+      req <- request(ENDPOINT) |>
+        req_url_query(
+          `$limit` = BATCH_SIZE,
+          `$offset` = OFFSET
+        )
+
+      resp <- req_perform(req)
+
+      batch_data <- read_csv(
+        resp_body_string(resp),
+        col_types = cols(.default = col_character()),
+        show_col_types = FALSE)
+
+      ALL_DATA <- c(ALL_DATA, list(batch_data))
+
+      if(NROW(batch_data) < BATCH_SIZE){
+
+        END_OF_EXPORT <- TRUE
+        cat("End of Data Export Reached\n")
+
+      } else {
+
+        OFFSET <- OFFSET + BATCH_SIZE
+
+      }
+    }
+
+    ALL_DATA <- bind_rows(ALL_DATA)
+
+    cat(
+      "Data export complete:",
+      NROW(ALL_DATA), "rows and",
+      NCOL(ALL_DATA), "columns."
+    )
+
+    write_csv(ALL_DATA, file_name)
+  }
+
+  PLUTO_DATA <- read_csv(
+  file_name,
+  col_types = cols(.default = col_character()),
+  show_col_types = FALSE
+)
+
+  return(PLUTO_DATA)
+}
+
+PLUTO_DATA <- load_nyc_pluto()
+```
+
+The final data source is NYC Open Data: PLUTO data set, which provides information on land use, property characteristics, and building attributes throughout New York City. 
+
+The function retrieves data from the NYC Open Data API in batches of 50,000 records to accommodate for the large data set. The columns are initially imported as character data to avoid issues with automatic data type conversion. The columns are converted to the appropriate data types when completing further analysis.
+
+The data set contains 858,284 records and 108 columns.
+
+<br>
+
+## Data Combination and Alignment: Aggregating Tract Data to NTAs
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+#| message: false
+#| warning: false
+
+#Combines the Census Tract geography and Census Tract population
+CENSUS_TRACT <- left_join(
+  CENSUS_TRACT_POPULATION$geography,
+  CENSUS_TRACT_POPULATION$population |>
+    select(-name),
+  join_by(geo_id == geo_id)) |>
+  select (
+    geo_id,
+    name,
+    state_name,
+    county_name,
+    a_land,
+    variable,
+    estimate,
+    moe,
+    geom)
+
+CENSUS_TRACT <- st_transform(
+  CENSUS_TRACT,
+  st_crs(NYC_NTA))
+
+#Joins Census Tract data to NTA data
+#Census tract geometries with Census tract population estimates and NTA information
+NYC_NTA_TRACT <- st_join(
+  CENSUS_TRACT,
+  NYC_NTA,
+  join = st_intersects,
+  largest = TRUE)
+```
+
+The original acquisition of the census tract data produced two files: one containing population data and another containing the corresponding geographic boundaries. These files were combined using the shared identifier to create a single data set.
+
+Then, the coordinate reference system (CRS) of the combined census tract data set was transformed to match the CRS of the NYC NTA neighborhood boundaries. Although this transformation aligns the coordinate systems, it retains the underlying census tract spatial geometry.
+
+The census tract data was spatially joined to the neighborhood with which it shares the largest intersection spatial intersection.
+
+::: {.callout-note title="View Data Summary" collapse="true"}
+```{r}
+skim(NYC_NTA_TRACT)
+```
+:::
+
+The resulting data set, `NYC_NTA_TRACT`, retains the original census tract geometries and population estimates, while adding neighborhood attributes, including neighborhood name and borough.
+
+The data set contains 4,654 records and 20 columns. Most columns contain complete data, and the columns with missing values have a high overall data completeness with only 0 or 6 missing records.
+
+<br>
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+#| message: false
+#| warning: false
+
+#Drops geometry to summarize population estimates
+NTA_POPULATION <- NYC_NTA_TRACT |>
+  st_drop_geometry() |>
+  filter(!is.na(nta_2020)) |>
+  group_by(nta_2020, nta_name, variable) |>
+  summarize(
+    population_estimate = sum(estimate, na.rm = TRUE),
+    .groups = "drop")
+
+#Rejoins to geometry
+#NTA geometry with aggregated population estimates from Census tracts assigned to each NTA
+NYC_NTA_POPULATION <- left_join(
+  NYC_NTA,
+  NTA_POPULATION,
+  join_by(nta_2020 == nta_2020,
+          nta_name == nta_name))
+```
+
+The previously created `NYC_NTA_TRACT` data set was used to obtain the population estimates for each neighborhood. Since population estimates were originally collected for each census tract, the population estimates were aggregated to a neighborhood level.
+
+The geometry shapes were temporarily removed to aggregate the total population across each neighborhood. After aggregating the total population, the geometry shapes were re-joined to the data set.
+
+::: {.callout-note title="View Data Summary" collapse="true"}
+```{r}
+skim(NYC_NTA_POPULATION)
+```
+:::
+
+The resulting `NYC_NTA_POPULATION` data set contains 523 records and 14 columns, representing total population and the Chinese population across NYC neighborhoods. Most of the columns contained no missing values, with only one column containing a single missing value.
+
+<br>
+
+## Data Integration and Initial Exploration
+
+#### New York City Infrastructure Development
+
+New York City is known for its extensive urban development and infrastructure. To examine the distribution of office development across the city, the census tracts with the greatest total office floor area were identified.
+
+The PLUTO data set was used to calculate the total office area within each census tract. To identify the corresponding census tract names and boroughs, the results were combined with the `NYC_NTA_TRACT` data set. However, the census tract identifiers were formatted differently in the two data sets. The Census Bureau identifiers contained county FIPS code, while PLUTO uses a borough code. Therefore, the county codes were recoded to the corresponding borough code, effectively allowing the identifiers to be compatible with the PLUTO data set.
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+#| message: false
+
+#Q1 (Table): Which NYC census tract has the most office floor area in NYC?
+
+#Hint: Use the bct2020 column of the PLUTO data to get census tract ID and the officearea column to get office area. I think you can safely treat NA values in office area as 0s.
+
+
+#Sum total office area for each census tract
+office_area <- PLUTO_DATA |>
+  select(bct2020, officearea) |>
+  mutate(officearea = as.numeric(officearea)) |>
+  group_by(bct2020) |>
+  summarize(
+    total_area = sum(officearea, na.rm = TRUE)) |>
+  ungroup() |>
+  arrange(desc(total_area))
+
+#recode geo_id to match census tract id in PLUTO data
+recoded_nta_tract <- NYC_NTA_TRACT |>
+  mutate(
+    geo_id = paste0(
+      recode(
+        substr(geo_id, 3, 5),
+        "061" = "1",    #recode 061 county code for Manhattan into borough code
+        "005" = "2",    #recode 005 county code for the Bronx into borough code
+        "047" = "3",    #recode 047 county code for Brooklyn into borough code
+        "081" = "4",    #recode 081 county code for Queens into borough code
+        "085" = "5"     #recode 085 county code for Staten Island into borough code
+      ),
+      substr(geo_id, 6, 11)))
+
+
+#Join with census tract data to obtain census tract name
+most_office_area <- left_join(
+  office_area,
+  recoded_nta_tract |>
+    distinct(geo_id, name, boro_name),
+  join_by(bct2020 == geo_id)) |>
+  slice_max(total_area, n = 5) |>
+  mutate(name = str_remove(name, ";.*"))
+
+#Create and format table
+most_office_area |>
+  mutate(rank = row_number()) |>
+  select(rank, boro_name, name, total_area) |>
+  gt() |>
+  cols_label(
+    rank = "Rank",
+    boro_name = "Borough",
+    name = "Census Tract",
+    total_area = "Office Floor Area (sq. ft.)") |>
+  cols_align(align = "center") |>
+  fmt_number(columns = total_area, decimals = 0, use_seps = TRUE) |>
+  data_color(
+  columns = total_area,
+  method = "numeric",
+  palette = c("#363737", "#4C78A8")) |>
+  tab_header(
+    title = "Top 5 Census Tracts with the Most Office Floor Area") |>
+  tab_source_note(
+    source_note = "Data: NYC OpenData PLUTO, U.S. Census Bureau, and NYC Department of City Planning") |>
+  tab_options(
+    table.font.size = px(16),
+    heading.title.font.size = px(22),
+    heading.title.font.weight = "bold",
+    column_labels.background.color = "#2F4B7C",
+    column_labels.font.weight = "bold",
+    column_labels.padding = px(10),
+    data_row.padding = px(10),
+    table.width = pct(100),
+    row.striping.include_table_body = TRUE) |>
+  tab_style(
+    style = cell_text(color = "white", weight = "bold"),
+    locations = cells_column_labels())
+```
+Census Tract 9 has the most total office floor area in New York city, with more than 18 million square feet. 
+
+This calculation considered all five boroughs in New York City, so it is notable that all five census tracts with the largest floor areas are located in Manhattan. The results are consistent with Manhattan's extensive commercial development and the many office building skyscrapers.
+
+<br>
+
+With the numerous skyscrapers that make up New York City's famous skyline, the ten neighborhoods with the tallest buildings were identified. In this case, building height was measured by the total number of floors in the building.
+
+Like the previous analysis, the building data was acquired from PLUTO and was combined with neighborhood data to identify the respective boroughs associated with each building.
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+#| message: false
+
+#Q8 (Table): What are the NTAs with highest buildings? (You can use PLUTO’s numfloors variable as a measure of height. You don’t need to get actual physical measurements.)
+
+#Convert data type to numeric
+building_height <- PLUTO_DATA |>
+  select(bct2020, numfloors) |>
+  mutate(numfloors = as.numeric(numfloors))
+
+#Join with NTA data to identify the borough and neighborhood with the tallest building
+highest_buildings <- left_join(
+  building_height,
+  recoded_nta_tract |> #call previously made recoded_nta_tract
+    distinct(geo_id, boro_name, nta_name),
+  join_by(bct2020 == geo_id)) |>
+  filter(!is.na(nta_name), !is.na(numfloors)) |>
+  group_by(boro_name, nta_name) |>
+  summarize(
+    max_floors = max(numfloors),
+    .groups = "drop"
+  ) |>
+  arrange(desc(max_floors)) |>
+  slice_max(max_floors, n = 10)
+
+#Create and format table
+highest_buildings |>
+  select(boro_name, nta_name, max_floors) |>
+  gt() |>
+  cols_label(
+    boro_name = "Borough",
+    nta_name = "Neighborhood Tabulation Area",
+    max_floors = "Number of Floors") |>
+  cols_align(align = "center") |>
+  data_color(
+    columns = max_floors,
+    rows = 2:nrow(highest_buildings),
+    method = "numeric",
+    palette = c("#363737", "#4C78A8")) |>
+  tab_style(
+  style = list(
+    cell_fill(color = "#FFC0CB"),
+    cell_text(color = "black")),
+  locations = cells_body(
+    columns = max_floors,
+    rows = 1)) |>
+  tab_header(title = "Neighborhood Tract Areas with the Tallest Buildings") |>
+  tab_source_note(source_note = "Data provided by NYC OpenData PLUTO, United States Census Bureau, and NYC Department of City Planning") |>
+  tab_options(
+    table.font.size = px(16),
+    heading.title.font.size = px(22),
+    heading.title.font.weight = "bold",
+    column_labels.background.color = "#2F4B7C",
+    column_labels.font.weight = "bold",
+    column_labels.padding = px(10),
+    data_row.padding = px(10),
+    table.width = pct(100),
+    row.striping.include_table_body = TRUE) |>
+  tab_style(
+    style = cell_text(color = "white", weight = "bold"),
+    locations = cells_column_labels())
+
+```
+
+The table displays the ten neighborhoods with the tallest buildings in New York City.
+
+However, the results include an implausible value with the tallest building located in Borough Park, Brooklyn with a recorded floor count of 342.87 floors. This value is unlikely to represent an actual building given that the world's tallest building in Dubai has 163 floors. This suggests that the PLUTO data may contain an abnormal recorded value for this building.
+
+Excluding the first record, most of the remaining records are buildings located in Manhattan. The tallest building among the remaining records is in the Financial District - Battery Park with 104.00 floors.
+
+<br>
+
+Many of New York City's office buildings and skyscrapers are concentrated in commercial districts. However, some residents also live in areas dominated by commercial land use.
+
+The PLUTO data set was used to identify commercial areas in New York City. Any lot area classified as commercial was summed and proportioned with the total land area in the census tract. Census tracts where commercial lots accounted for more than 50% of total area were labeled as "primarily commercial".
+
+The population estimates for these commercial census tracts were then summed to determine the number of New York residents living in commercial areas.
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+#| message: false
+
+#Q10 (Inline): How many New Yorkers live in areas that could be described as ‘primarily commercial’?
+
+#Convert data type to numeric to aggregate total land area in each census tract
+land_area <- PLUTO_DATA |>
+  filter(!is.na(bct2020)) |>
+  mutate(lotarea = as.numeric(lotarea)) |>
+  group_by(bct2020) |>
+  summarize(
+    total_land_area = sum(lotarea, na.rm = TRUE)) |>
+  ungroup()
+
+#Identify and aggregate total commercial area in each census tract
+#According to the data appendix, "5" in landuse represents commercial
+commercial_land_area <- PLUTO_DATA |>
+  filter(!is.na(bct2020),
+         landuse == "5") |>
+  mutate(lotarea = as.numeric(lotarea)) |>
+  group_by(bct2020) |>
+  summarize(
+    total_commercial_area = sum(lotarea, na.rm = TRUE)) |>
+  ungroup()
+
+#Calculate the share of commercial area in each census tract
+commercial <- left_join(
+    land_area,
+    commercial_land_area,
+    join_by(bct2020 == bct2020)) |>
+  filter(total_land_area > 0) |>
+  mutate(commercial_share = total_commercial_area / total_land_area)
+
+#Filter to only include census tracts with more than 50% commercial area
+primarily_commercial <- commercial |>
+  filter(commercial_share > 0.50)
+
+
+commercial_population <- left_join(
+  primarily_commercial,
+  recoded_nta_tract |>
+    filter(variable == "total") |>
+    select(geo_id, estimate, name, boro_name) |>
+    distinct(),
+  join_by(bct2020 == geo_id))
+
+total_commercial_population <- commercial_population |>
+  summarize(
+    total_population = sum(estimate, na.rm = TRUE))
+```
+
+According to the calculations, there are `r format(total_commercial_population$total_population, big.mark = ",", scientific = FALSE)` New York City residents that live in neighborhood tract areas that are primarily commercial.
+
+<br>
+
+#### Population and Housing Patterns Across New York City
+
+After examining the commercial development in New York City, the analysis shifts to residential areas.
+
+This can be done by highlighting the NYC neighborhoods that contain the most residential units. To identify these neighborhoods, the PLUTO data was used to calculate the total residential units within each census tract. The data was then joined with the neighborhood data and aggregated by NTA to compare the residential units across neighborhoods.
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+#| message: false
+
+#Q2 (Table): Which NYC NTA has the most residential units (unitsses in PLUTO)?
+
+#Convert data type to numeric
+residential_units <- PLUTO_DATA |>
+  select(bct2020, unitsres) |>
+  mutate(unitsres = as.numeric(unitsres))
+
+#Aggregate residential units in each neighborhood
+most_residential_units <- left_join(
+  residential_units,
+  recoded_nta_tract |> #call previously made recoded_nta_tract
+    distinct(geo_id, boro_name, nta_name),
+  join_by(bct2020 == geo_id)) |>
+  group_by(nta_name, boro_name) |>
+  summarize(total_residential = sum(unitsres, na.rm = TRUE)) |>
+  ungroup() |>
+  arrange(desc(total_residential)) |>
+  slice_max(total_residential, n = 5)
+
+#Create and format table
+most_residential_units |>
+  select(boro_name, nta_name, total_residential) |>
+  gt() |>
+  cols_label(
+    boro_name = "Borough",
+    nta_name = "Neighborhood Tabulation Area",
+    total_residential = "Total Residential Units") |>
+  cols_align(align = "center") |>
+  fmt_number(columns = total_residential, decimals = 0, use_seps = TRUE) |>
+  data_color(
+    columns = total_residential,
+    method = "numeric",
+    palette = c("#363737", "#4C78A8")) |>
+  tab_header(title = "Top 5 Neighborhood Tabulation Area with the Most Total Residential Units") |>
+  tab_source_note(source_note = "Data provided by NYC OpenData PLUTO, United States Census Bureau, and NYC Department of City Planning") |>
+  tab_options(
+    table.font.size = px(16),
+    heading.title.font.size = px(22),
+    heading.title.font.weight = "bold",
+    column_labels.background.color = "#2F4B7C",
+    column_labels.font.weight = "bold",
+    column_labels.padding = px(10),
+    data_row.padding = px(10),
+    table.width = pct(100),
+    row.striping.include_table_body = TRUE) |>
+  tab_style(
+    style = cell_text(color = "white", weight = "bold"),
+    locations = cells_column_labels())
+```
+
+The table shows that the Upper East Side-Lenox Hill-Roosevelt Island contains the most residential units with 60,306 units. Notably, all five neighborhoods with the most residential units are located in Manhattan.
+
+<br>
+
+Based on the previous results, many people might expect Manhattan to have a high population density. To inspect this claim, the population density relative to residential units was calculated at the census tract level.
+
+
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+#| message: false
+
+#Q3 (Tables): Which NYC census tract has the highest population density, measured as population per square foot of residential space?
+
+#Do your answers change if you measure by population per residential unit?
+
+#Convert data type to numeric
+#Aggregate total residential area and units in each neighborhood
+residential_data <- PLUTO_DATA |>
+  filter(!is.na(bct2020)) |>
+  select(bct2020, resarea, unitsres) |>
+  mutate(resarea = as.numeric(resarea),
+         unitsres = as.numeric(unitsres)) |>
+  group_by(bct2020) |>
+  summarize(total_res_area = sum(resarea, na.rm = TRUE),
+            total_res_units = sum(unitsres, na.rm = TRUE)) |>
+  ungroup()
+
+
+tract_population <- recoded_nta_tract |>
+  filter(variable == "total") |>
+  select(geo_id, name, estimate, boro_name) |>
+  distinct()
+
+#Calculate population density for residential area and residential units
+population_density <- left_join(
+  residential_data,
+  tract_population,
+  join_by(bct2020 == geo_id)) |>
+  mutate(
+    population_per_sqft = if_else(
+      total_res_area > 0,
+      estimate / total_res_area,
+      NA_real_),
+    population_per_unit = if_else(
+      total_res_units > 0,
+      estimate / total_res_units,
+      NA_real_),
+    name = str_remove(name, ";.*"))
+
+
+most_pop_per_unit <- population_density |>
+  filter(!is.na(population_per_unit)) |>
+  slice_max(population_per_unit, n = 5) |>
+  select(boro_name, name, population_per_unit)
+
+#Create and format table
+most_pop_per_unit_table <- most_pop_per_unit |>
+  gt() |>
+  cols_label(
+    boro_name = "Borough",
+    name = "Census Tract",
+    population_per_unit = "Total Population per Unit.") |>
+  cols_align(align = "center") |>
+  fmt_number(columns = population_per_unit, decimals = 3, use_seps = TRUE) |>
+  data_color(
+    columns = population_per_unit,
+    rows = 2:nrow(most_pop_per_unit),
+    method = "numeric",
+    palette = c("#363737", "#4C78A8")) |>
+  tab_style(
+  style = list(
+    cell_fill(color = "#FFC0CB"),
+    cell_text(color = "black")),
+  locations = cells_body(
+    columns = population_per_unit,
+    rows = 1)) |>
+  tab_header(title = "Top 5 Census Tracts with the Highest Population Density by Population Per Residential Unit") |>
+  tab_source_note(source_note = "Data provided by NYC OpenData PLUTO, United States Census Bureau, and NYC Department of City Planning") |>
+  tab_options(
+    table.font.size = px(16),
+    heading.title.font.size = px(22),
+    heading.title.font.weight = "bold",
+    column_labels.background.color = "#2F4B7C",
+    column_labels.font.weight = "bold",
+    column_labels.padding = px(10),
+    data_row.padding = px(10),
+    table.width = pct(100),
+    row.striping.include_table_body = TRUE) |>
+  tab_style(
+    style = cell_text(color = "white", weight = "bold"),
+    locations = cells_column_labels())
+
+most_pop_per_unit_table
+```
+
+Population per residential unit was calculated by dividing population with the total number of residential units in each census tract.
+
+The census tract with the highest ratio is located in Brooklyn, with approximately 794 people per residential unit. This value is unusually and suspiciously high since it suggests that nearly 800 people live in each residential unit. This anomaly may not accurately reflect the actual household occupancy, but could occur if the PLUTO data reports a small number of residential units for that tract with a large population estimate.
+
+<br>
+
+Population density was also examined using residential floor area. For this calculation, population was divided by the total residential floor area in square feet.
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+#| message: false
+
+#Create and format table
+most_pop_per_sq_ft <- population_density |>
+  filter(!is.na(population_per_sqft)) |>
+  slice_max(population_per_sqft, n = 5) |>
+  select(boro_name, name, population_per_sqft) |>
+  gt() |>
+  cols_label(
+    boro_name = "Borough",
+    name = "Census Tract",
+    population_per_sqft = "Total Population per Square ft.") |>
+  cols_align(align = "center") |>
+  fmt_number(columns = population_per_sqft, decimals = 3, use_seps = TRUE) |>
+  data_color(
+    columns = population_per_sqft,
+    method = "numeric",
+    palette = c("#363737", "#4C78A8")) |>
+  tab_header(title = "Top 5 Census Tracts with the Highest Population Density by Population Per Square Foot of Residential Space") |>
+  tab_source_note(source_note = "Data provided by NYC OpenData PLUTO, United States Census Bureau, and NYC Department of City Planning") |>
+  tab_options(
+    table.font.size = px(16),
+    heading.title.font.size = px(22),
+    heading.title.font.weight = "bold",
+    column_labels.background.color = "#2F4B7C",
+    column_labels.font.weight = "bold",
+    column_labels.padding = px(10),
+    data_row.padding = px(10),
+    table.width = pct(100),
+    row.striping.include_table_body = TRUE) |>
+  tab_style(
+    style = cell_text(color = "white", weight = "bold"),
+    locations = cells_column_labels())
+
+most_pop_per_sq_ft
+```
+
+The two population density calculations produced relatively similar results as four of the five census tract appeared in both tables. Neither list included a census tract in Manhattan, suggesting that the areas with the highest concentration of residential development does not automatically result in a high population density.
+
+<br>
+
+To inspect the relationship between population and housing, population was plotted in relation to the number of residential units across the New York City census tracts. The blue line represents a linear regression, while the red line represents a LOESS-smoothed trend. A LOESS smooth follows the general trend in the data without assuming the relationship is linear.
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+#| message: false
+
+#Q7 (Plot): Do we observe a roughly linear relationship between population and housing (units or area) across NYC tracts or is the relationship more complex?
+
+#Extra Credit: Interactive function for non-map graph
+
+#Call previously created population_density that calculated total residential units
+
+population_units_plot <- population_density |>
+  filter(
+    !is.na(total_res_units),
+    !is.na(estimate),
+    total_res_units > 0,
+    estimate > 0) |>
+  mutate(tooltip = glue(
+    "Census Tract: {name}
+    Borough: {boro_name}
+    Population: {scales::comma(estimate)}
+    Residential Units: {scales::comma(total_res_units)}
+    Population per Unit: {round(population_per_unit, 3)}"))
+
+#Create and format graph
+ggplot(
+  population_units_plot,
+  aes(x = total_res_units,
+      y = estimate)) +
+  geom_smooth_interactive(
+    aes(tooltip = "Linear Regression"),
+    method = "lm",
+    se = FALSE,
+    color = "#1F5B7C",
+    linewidth = 1.3) +
+  geom_smooth_interactive(
+    aes(tooltip = "LOESS Smooth"),
+    method = "loess",
+    se = FALSE,
+    color = "#E15865",
+    linewidth = 1.3) +
+  geom_point_interactive(
+    aes(tooltip = tooltip,
+        data_id = bct2020,
+        color = boro_name),
+    alpha = 0.65,
+    size = 2.5) +
+  scale_x_continuous(labels = scales::label_number(big.mark = ",")) +
+  scale_y_continuous(labels = scales::label_number(big.mark = ",")) +
+  scale_color_brewer(
+    name = "Borough",
+    palette = "Set2") +
+  xlab("Residential Units") +
+  ylab("Population") +
+  ggtitle("Population vs. Residential Units Relationship Across NYC Census Tracts") +
+  labs(caption = "Data provided by NYC OpenData PLUTO, United States Census Bureau, and NYC Department of City Planning") +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(size = 22),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    plot.caption = element_text(size = 10),
+    legend.position = "right",
+    legend.title = element_text(size = 12),
+    legend.text = element_text(size = 10),
+    legend.key.size = unit(1, "cm"),
+    legend.spacing.x = unit(0.5, "cm"),
+    panel.grid.minor = element_blank()) -> G_pop_units_plot
+
+#Adjust graph dimensions and hover settings
+girafe(
+  ggobj = G_pop_units_plot,
+  width_svg = 12,
+  height_svg = 8,
+  options = list(
+    opts_hover(
+      css = "stroke:#222222;stroke-width:1.8px;opacity:1;")))
+```
+
+The plot indicates a positive relationship between population estimates and residential units. Therefore, census tracts with more residential units generally tend to have larger populations.
+
+The curve in the red LOESS line signifies that the relationship is more complex than linear. The relationship shows that as the residential units increase the population is also increasing. However there is a turning point around 7,500 residential units. This indicates that the census tracts with a larger numbers of residential units have a slower increase in population.
+
+<br>
+
+To examine how population density varies across New York City, the population per square mile for each neighborhood was calculated and visualized on an interactive map. Since, the original measurements were in square feet, they were converted to square miles to make the population density easier to interpret.
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+#| message: false
+
+#Q9 (Map): Visualize how population density varies across NYC
+
+#Extra Credit: Interactive function for-map graph
+
+#Calculate population density by NTA
+nta_population_density <- NYC_NTA_POPULATION |>
+  filter(variable == "total") |>
+  mutate(
+    land_area_sq_miles = as.numeric(st_area(geometry)) / 27878400,
+    population_per_sq_mile = population_estimate / land_area_sq_miles)
+
+#Prepare data for interactive map
+nta_population_density_plot <- nta_population_density |>
+  filter(
+    !is.na(population_per_sq_mile),
+    is.finite(population_per_sq_mile),
+    !st_is_empty(geometry)) |>
+  mutate(
+    tooltip = glue(
+      "Borough: {boro_name}
+      Neighborhood: {nta_name}
+      Population: {scales::comma(population_estimate)}
+      Land Area (Sq. Miles): {round(land_area_sq_miles, 3)}
+      Population per Square Mile: {scales::comma(round(population_per_sq_mile, 3))}"))
+
+#Create interactive population density map
+ggplot(
+  nta_population_density_plot,
+  aes(
+    geometry = geometry,
+    fill = population_per_sq_mile,
+    tooltip = tooltip)) +
+  geom_sf_interactive(
+    aes(data_id = nta_name),
+    color = NA,
+    alpha = 0.85) +
+  scale_fill_viridis_c(name = "Population per sq. mile") +
+  xlab("Longitude") +
+  ylab("Latitude") +
+  ggtitle("Population Density Across NYC Neighborhoods") +
+  labs(
+    caption = "Data provided by U.S. Census Bureau ACS and NYC Department of City Planning") +
+  theme_minimal() -> G_nta_population_density
+
+#Display interactive map
+girafe(
+  ggobj = G_nta_population_density,
+  options = list(
+    opts_hover(
+      css = "stroke:black;stroke-width:1;"),
+    opts_selection(
+      type = "multiple",
+      only_shiny = FALSE,
+      css = "stroke:black;stroke-width:0.8px;")))
+
+```
+
+The map shows that neighborhoods with higher population density are concentration in the Bronx and Manhattan, with additional hotspots in Brooklyn and Queens. In contrast, Staten Island has low population density across the entire borough. This map demonstrates that population density greatly differs between and within boroughs across New York City.
+
+<br>
+
+#### Chinese Ancestry Across the United States
+
+The demographic group selected for this analysis was the Chinese population across the United States.
+
+The analysis begins by identifying the five metropolitan areas, excluding New York City, with the highest share of Chinese residents. To calculate this share, the estimated Chinese population in each area was divided by the area's total estimated population.
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+#| message: false
+
+#Q4 (Table): What 5 metro areas, other than NYC, have the largest share of population that identify with your ancestry of interest?
+
+#Filter for Chinese populations
+#Aggregate total population for each area
+chinese_population <- CBSA_POPULATION$population |>
+  filter(variable == "chinese") |>
+  select(geo_id, name, estimate) |>
+  group_by(geo_id, name) |>
+  summarize(total_chinese_population = sum(estimate)) |>
+  ungroup()
+
+#Filter for total population
+#Aggregate total population for each area
+total_metro_population <- CBSA_POPULATION$population |>
+  filter(variable == "total") |>
+  select(geo_id, name, estimate) |>
+  group_by(geo_id) |>
+  summarize(total_population = sum(estimate)) |>
+  ungroup()
+
+#Calculate the population share of Chinese residents in relation to total residents
+chinese_metro_areas <- inner_join(
+  chinese_population,
+  total_metro_population,
+  join_by(geo_id == geo_id)) |>
+  mutate(chinese_pop_share = total_chinese_population / total_population) |>
+  filter(geo_id != "35620") |>
+  arrange(desc(chinese_pop_share))
+
+#Filter to only include metro areas
+#Create and format table
+chinese_metro_areas |>
+  filter(str_detect(name, "Metro Area")) |>
+  filter(!str_detect(name, "Micro Area")) |>
+  slice_max(chinese_pop_share, n = 5) |>
+  select(name, total_chinese_population, total_population, chinese_pop_share) |>
+  gt() |>
+  cols_label(
+    name = "Metro Area",
+    total_chinese_population = "Total Chinese Population",
+    total_population = "Total Population",
+    chinese_pop_share = "Population Share") |>
+  cols_align(align = "center") |>
+  fmt_percent(columns = chinese_pop_share, decimals = 3, use_seps = TRUE) |>
+  fmt_number(columns = c(total_chinese_population, total_population), decimals = 0, use_seps = TRUE) |>
+  data_color(
+    columns = chinese_pop_share,
+    method = "numeric",
+    palette = c("#363737", "#4C78A8")) |>
+  tab_header(title = "Top 5 Metro Areas (Excluding NYC) with Largest Chinese Population Share") |>
+  tab_source_note(source_note = "Data provided by the United States Census Bureau") |>
+  tab_options(
+    table.font.size = px(16),
+    heading.title.font.size = px(22),
+    heading.title.font.weight = "bold",
+    column_labels.background.color = "#2F4B7C",
+    column_labels.font.weight = "bold",
+    column_labels.padding = px(10),
+    data_row.padding = px(10),
+    table.width = pct(100),
+    row.striping.include_table_body = TRUE) |>
+  tab_style(
+    style = cell_text(color = "white", weight = "bold"),
+    locations = cells_column_labels())
+```
+
+Urban Honolulu, Hawaii had the largest Chinese population share with an estimated 173,493 Chinese residents representing 17.339% of its total population. Two of the five metro areas with the highest Chinese populations shares are located in Hawaii, while the remaining three areas are in California.
+
+Although San Francisco Oakland has the largest Chinese population among the five metro areas, its Chinese population represented smaller portion of its overall population. Therefore, the population share helps compare the Chinese population across metro areas of varying sizes.
+
+<br>
+
+Since Urban Honolulu had the highest Chinese population share, the ancestry and demographic distribution was examined.
+
+For this analysis, population estimates from several United States Census Bureau tables were retrieved specifically for Honolulu, Hawaii. The tables included Europe, Africa, the Caribbeans, Asia, and Latino ancestry data.
+
+The data was cleaned by removing broad categories such as ancestry responses classified as "Unclassified" or "Other groups". This helped the analysis solely focused on specifically identified ancestry groups.
+
+The table displays the 15 demographic groups with the highest population counts in Honolulu, Hawaii.
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+#| message: false
+
+#Q5 (Bar Chart): At a not-too-granular level, describe the distribution of ancestries in a large non-NYC city of your choosing from the previous question.
+
+#Acquire ancestry data specifically for Honolulu, Hawaii
+load_honolulu_ancestry <- function(){
+
+  library(tidyverse)
+  library(tidycensus)
+  library(fs)
+  library(readr)
+
+  dir_name <- fs::path("data", "mp03")
+
+  if(!dir_exists(dir_name)){
+    dir_create(dir_name, showWarnings = FALSE, recurse = TRUE)
+  }
+
+  file_names <- c(
+    total = fs::path(dir_name, "honolulu_total.csv"),
+    eca = fs::path(dir_name, "honolulu_eca.csv"),
+    asia = fs::path(dir_name, "honolulu_asia.csv"),
+    latino = fs::path(dir_name, "honolulu_latino.csv"))
+
+  if(!file_exists(file_names["total"])){
+    HONOLULU_TOTAL <- get_acs(
+      geography = "place",
+      state = "HI",
+      year = 2024,
+      survey = "acs5",
+      table = "B01003")
+
+    write_csv(HONOLULU_TOTAL, file_names["total"])
+
+  } else {
+    HONOLULU_TOTAL <- read_csv(file_names["total"])
+  }
+
+  if(!file_exists(file_names["eca"])){
+    HONOLULU_ECA <- get_acs(
+      geography = "place",
+      state = "HI",
+      year = 2024,
+      survey = "acs5",
+      table = "B04006")
+
+    write_csv(HONOLULU_ECA, file_names["eca"])
+
+  } else {
+    HONOLULU_ECA <- read_csv(file_names["eca"])
+  }
+
+  if(!file_exists(file_names["asia"])){
+    HONOLULU_ASIA <- get_acs(
+      geography = "place",
+      state = "HI",
+      year = 2024,
+      survey = "acs5",
+      table = "B02018")
+
+    write_csv(HONOLULU_ASIA, file_names["asia"])
+
+  } else {
+    HONOLULU_ASIA <- read_csv(file_names["asia"])
+  }
+
+  if(!file_exists(file_names["latino"])){
+    HONOLULU_LATINO <- get_acs(
+      geography = "place",
+      state = "HI",
+      year = 2024,
+      survey = "acs5",
+      table = "B03001")
+
+    write_csv(HONOLULU_LATINO, file_names["latino"])
+
+  } else {
+    HONOLULU_LATINO <- read_csv(file_names["latino"])
+  }
+
+  return(list(
+    total = HONOLULU_TOTAL,
+    eca = HONOLULU_ECA,
+    asia = HONOLULU_ASIA,
+    latino = HONOLULU_LATINO))
+}
+
+HONOLULU_DATA <- load_honolulu_ancestry()
+
+
+
+HONOLULU_ANCESTRY <- bind_rows(
+  HONOLULU_DATA$eca |>
+    filter(GEOID == "1571550") |>
+    mutate(category_type = "European, Caribbean, and African"),
+  HONOLULU_DATA$asia |>
+    filter(GEOID == "1571550") |>
+    mutate(category_type = "Asian"),
+  HONOLULU_DATA$latino |>
+    filter(GEOID == "1571550") |>
+    mutate(category_type = "Latino")
+) |>
+  rename(
+    geo_id = GEOID,
+    name = NAME
+  )
+
+ACS_VARIABLES <- load_variables(2024, "acs5")
+
+
+
+HONOLULU_ANCESTRY <- 
+  left_join(
+    HONOLULU_ANCESTRY,
+    ACS_VARIABLES |>
+      select(name, label),
+    join_by("variable" == "name"))
+
+#Remove broad categories
+HONOLULU_ANCESTRY <- HONOLULU_ANCESTRY |>
+  filter(
+    !str_detect(label, ":$"),
+    !str_detect(label, regex("Unclassified", ignore_case = TRUE)),
+    !str_detect(label, "Not Hispanic or Latino"),
+    !str_detect(label, "Other groups"))
+
+#Obtain total population in Honolulu
+total_honolulu_population <- HONOLULU_DATA$total |>
+  filter(GEOID == "1571550") |>
+  pull(estimate)
+
+#Calculate population share of each ancestry group
+ancestry_distribution <- HONOLULU_ANCESTRY |>
+  mutate(population_share = estimate / total_honolulu_population * 100) |>
+  arrange(desc(estimate))
+
+#Prepare data
+ancestry_plot <- ancestry_distribution |>
+  slice_max(estimate, n = 15) |>
+  mutate(
+    ancestry = str_extract(label, "[^!]+$"),
+    tooltip = glue(
+      "Ancestry: {ancestry}
+Population Category: {category_type}
+Total Population: {scales::comma(estimate)}
+Population Share: {round(population_share, 2)}%"))
+
+#Create and format bar chart
+ggplot(
+  ancestry_plot,
+  aes(x = reorder(stringr::str_wrap(ancestry, 15), estimate),
+      y = estimate,
+      fill = estimate,
+      tooltip = tooltip)) +
+  geom_col_interactive() +
+  coord_flip() +
+  scale_y_continuous(labels = scales::label_number(big.mark = ",")) +
+  scale_fill_gradient(
+    low = "#363737",
+    high = "#4C78A8",
+    labels = scales::comma,
+    name = "Population") +
+  xlab("") +
+  ylab("Population") +
+  ggtitle("Ancestry Distribution of Honolulu, Hawaii") +
+  labs(caption = "Data provided by United States Census Bureau") +
+  theme_minimal() -> G_ancestry
+girafe(ggobj=G_ancestry)
+```
+
+Although Honolulu has the highest Chinese population share in the entire country, the
+estimated Chinese population is smaller than the Japanese population. The chart also shows that several Asian population groups are prominent in Honolulu as the three largest groups are Asian population groups and have a commanding lead in population counts.
+
+<br>
+
+Since New York City is the main focus of the project, the Chinese population in New York-Newark-Jersey City metro area was calculated in comparison to the overall Chinese population in the United States.
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+#| message: false
+
+#Q6 (Inline): As a percentage of all US residents who identify with your ancestry of interest, how many live in NY and how many live in other major metro areas?
+
+#Hint: get_acs(geography="us") will be helpful to get the denominator here.
+
+#Acquire Chinese population in United States
+load_total_chinese <- function(){
+
+  library(tidyverse)
+  library(tidycensus)
+  library(fs)
+  library(readr)
+
+  dir_name <- fs::path("data", "mp03")
+
+  if(!dir_exists(dir_name)){
+    dir_create(dir_name, showWarnings = FALSE, recurse = TRUE)
+  }
+
+  file_name <- fs::path(dir_name, "chinese_total.csv")
+
+  if(!file_exists(file_name)){
+    chinese_total <- get_acs(
+      geography = "us",
+      variables = c(chinese = "B02018_002"),
+      year = 2024,
+      survey = "acs5")
+
+    write_csv(chinese_total, file_name)
+
+  } else {
+    chinese_total <- read_csv(file_name)
+  }
+
+  return(chinese_total)
+}
+
+CHINESE_TOTAL <- load_total_chinese()
+
+#Obtain total Chinese population in the United States
+chinese_us_total <- CHINESE_TOTAL |>
+  pull(estimate)
+
+#Calculate Chinese population share
+chinese_areas <- CBSA_POPULATION$population |>
+  filter(variable == "chinese") |>
+  mutate(population_share = estimate / chinese_us_total) |>
+  arrange(desc(population_share))
+
+#Obtain total Chinese population in NY-NJ Metro Area
+chinese_ny_total <- chinese_areas |>
+  filter(geo_id == "35620") |>
+  pull(estimate)
+
+#Obtain Chinese population share in NY-NJ Metro Area
+chinese_ny_pop_share <- chinese_areas |>
+  filter(geo_id == "35620") |>
+  pull(population_share)
+```
+
+There are `r format(chinese_us_total, big.mark = ",", scientific = FALSE)` Chinese residents in the United States. Of those, `r format(chinese_ny_total, big.mark = ",", scientific = FALSE)` live in the New York-New Jersey Metro Area, representing `r scales::percent(chinese_ny_pop_share, accuracy = 0.001)` of the national Chinese population.
+
+The remaining `r scales::percent(1 - chinese_ny_pop_share, accuracy = 0.001)` of the Chinese population of `r format(chinese_us_total - chinese_ny_total, big.mark = ",", scientific = FALSE)` residents live outside the New York metro area.
+
+Although New York metro area has a substantial Chinese population, the overall demographic diversity means that Chinese residents represent a smaller share of the total population in comparison to the other metro areas analyzed.
+
+<br>
+
+
+## Welcomed by the New Colossus: An Atlas of American Communities
+
+Chinese immigrants have a long and complex history in the United States, shaped by political, social, and economic conditions.
+
+The earliest documented arrival of Chinese immigrants in the United States began in the late 1700s. The initial immigration was a result of Chinese laborers immigrating during the California Gold Rush. More Chinese immigrants began seeking economic opportunities through work in mining, railroads, and other industries in the United States.
+
+Shortly after this, the sentiment surrounding Chinese immigrants shifted. In response to the growing racial hostility and discrimination, Congress passed the Chinese Exclusion Act of 1882. This act prohibited the immigration of Chinese laborers and restricted nationalization for Chinese immigrants. These restriction led to the stagnant and decline of the Chinese population over the following decades.
+
+After the repeal of the law in the mid 1900s and the implementation of the Immigration and Nationality Act, the Chinese population substantially increased. These policy changes contributed to the growth and geographic expansion of Chinese populations across the country.
+
+By 2024, the United States had `r format(chinese_us_total, big.mark = ",", scientific = FALSE)` Chinese residents.
+
+The map visualizes the distribution of the Chinese population by displaying the number of Chinese residents in each state.
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+#| message: false
+
+#Map
+#Acquire population and geometry data on the state level
+load_state_chinese <- function() {
+
+  library(tidyverse)
+  library(tidycensus)
+  library(fs)
+  library(sf)
+
+  dir_name <- fs::path("data", "mp03")
+  file_name <- fs::path(dir_name, "state_chinese_population.csv")
+  geography_name <- fs::path(dir_name, "state_chinese_geo.gpkg")
+
+  if (!dir_exists(dir_name)) {
+    dir_create(dir_name, recurse = TRUE)
+  }
+
+  if (!file_exists(file_name) || !file_exists(geography_name)) {
+
+    state_chinese <- get_acs(
+      geography = "state",
+      variables = c(
+        total = "B01003_001",
+        chinese = "B02018_002"),
+      geometry = TRUE,
+      year = 2024,
+      survey = "acs5")
+
+    write_csv(
+      st_drop_geometry(state_chinese),
+      file_name)
+
+    state_chinese_geo <- state_chinese |>
+      select(GEOID, NAME, geometry) |>
+      distinct(GEOID, .keep_all = TRUE)
+
+    st_write(
+      state_chinese_geo,
+      geography_name,
+      delete_dsn = TRUE,
+      quiet = TRUE)
+  }
+
+  state_chinese <- read_csv(file_name) |>
+    mutate(GEOID = as.character(GEOID))
+
+  state_chinese_geo <- read_sf(geography_name) |>
+    mutate(GEOID = as.character(GEOID))
+
+  return(list(
+    population = state_chinese,
+    geography = state_chinese_geo))
+}
+
+STATE_CHINESE <- load_state_chinese()
+
+
+#Combine population and geography data and filter for Chinese population
+CHINESE_STATE <- left_join(
+  STATE_CHINESE$population |>
+    filter(variable == "chinese") |>
+    select(GEOID, NAME, estimate),
+  STATE_CHINESE$geography |>
+    select(GEOID, geom),
+  join_by(GEOID)) |>
+  rename(
+    geo_id = `GEOID`,
+    name = `NAME`)
+
+#Prepare data for interactive map
+state_chinese_plot <- CHINESE_STATE |>
+  mutate(
+    tooltip = glue(
+      "State: {name}
+Chinese Population: {scales::comma(estimate)}"))
+
+#Create shared population scale
+population_scale <- scale_fill_viridis_c(
+  trans = "sqrt",
+  limits = range(state_chinese_plot$estimate, na.rm = TRUE),
+  labels = scales::comma,
+  name = "Population")
+
+
+#Create interactive map of 48 mainland states
+mainland_map <- ggplot(
+  state_chinese_plot |>
+    filter(!name %in% c("Alaska", "Hawaii")),
+  aes(
+    geometry = geom,
+    fill = estimate,
+    data_id = name,
+    tooltip = tooltip)) +
+  geom_sf_interactive(
+    color = "white",
+    linewidth = 0.2) +
+  coord_sf(
+    xlim = c(-125, -66),
+    ylim = c(24, 50),
+    expand = FALSE) +
+  population_scale +
+  ggtitle("Chinese Population Across the United States") +
+  labs(
+    caption = "Data provided by U.S. Census Bureau ACS") +
+  theme_void() +
+  theme(
+    plot.title = element_text(
+      size = 30,
+      hjust = 0.5))
+
+
+#Create interactive Alaska map
+alaska_map <- ggplot(
+  state_chinese_plot |>
+    filter(name == "Alaska"),
+  aes(
+    geometry = geom,
+    fill = estimate,
+    data_id = name,
+    tooltip = tooltip)) +
+  geom_sf_interactive(
+    color = "white",
+    linewidth = 0.2) +
+  coord_sf(
+    xlim = c(-180, -130),
+    ylim = c(50, 72),
+    expand = FALSE) +
+  theme_void() +
+  population_scale +
+  theme(
+    legend.position = "none")
+
+
+#Create interactive Hawaii map
+hawaii_map <- ggplot(
+  state_chinese_plot |>
+    filter(name == "Hawaii"),
+  aes(
+    geometry = geom,
+    fill = estimate,
+    data_id = name,
+    tooltip = tooltip)) +
+  geom_sf_interactive(
+    color = "white",
+    linewidth = 0.2) +
+  coord_sf(
+    xlim = c(-161, -154),
+    ylim = c(18, 23),
+    expand = FALSE) +
+  theme_void() +
+  population_scale +
+  theme(
+    legend.position = "none")
+
+#Combine Alaska and Hawaii
+alaska_hawaii_map <- alaska_map | hawaii_map +
+  plot_layout(
+    widths = c(1, 1))
+
+#Combine mainland map with Alaska and Hawaii
+G_chinese_state <- mainland_map /
+  alaska_hawaii_map +
+  plot_layout(
+    heights = c(4, 0.7))
+
+#Adjust dimensions and hover settings
+girafe(
+  ggobj = G_chinese_state,
+  width_svg = 15,
+  height_svg = 10,
+  options = list(
+    opts_hover(
+      css = "stroke:black;stroke-width:1.3px;"),
+    opts_hover_inv(
+      css = "opacity:0.25;"),
+    opts_selection(
+      type = "multiple",
+      only_shiny = FALSE,
+      css = "")))
+
+#Inline code
+ca_chinese_population <- CHINESE_STATE |>
+  filter(name == "California") |>
+  pull(estimate)
+```
+
+California contains the largest Chinese population, with `r format(ca_chinese_population, big.mark = ",", scientific = FALSE)` Chinese residents. The Chinese population in California represents an overwhelming `r scales::percent(ca_chinese_population / chinese_us_total, accuracy = 0.001)` of the total Chinese population in the United States. 
+
+The distribution of Chinese populations is not uniform across the country. Although California has the highest population, Chinese communities are concentrated in major metropolitan areas such Honolulu and New York City.
+
+An initial analysis identified Urban Honolulu, Hawaii as the metropolitan area. However, Hawaii does not fall into the top three states with the highest Chinese population count. States such as New York and California have higher population counts, but Hawaii's Chinese population represents a larger portion of the total population.
+
+Another major city with a prominent Chinese population is New York City. The following map visualizes the distribution of the Chinese population across New York City boroughs and neighborhoods.
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
+#| message: false
+
+#Map and Bar Chart
+#Extra credit: Use data_id functionality in conjunction with the patchwork package to link across different panels in a visualization
+
+#Identify Chinese neighborhoods in New York City
+nyc_chinese_neighborhoods <- NYC_NTA_POPULATION |>
+  filter(variable == "chinese") |>
+  arrange(desc(population_estimate))
+
+#Prepare data for interactive map
+chinese_population_plot <- nyc_chinese_neighborhoods |>
+  mutate(
+    data_id = nta_name,
+    tooltip = glue(
+      "Borough: {boro_name}
+      Neighborhood: {nta_name}
+      Chinese Population: {scales::comma(population_estimate)}"))
+
+#Create and format interactive map
+chinese_ny_map <- ggplot(
+  chinese_population_plot,
+  aes(
+    geometry = geometry,
+    fill = population_estimate,
+    data_id = boro_name,
+    tooltip = tooltip)) +
+  geom_sf_interactive(color = NA) +
+  scale_fill_viridis_c(
+    name = "Chinese Population",
+    labels = scales::comma,
+    trans = "sqrt") +
+  ggtitle("Chinese Population by NYC Neighborhood") +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(
+      size = 22,
+      hjust = 0.5))
+
+#Calculate Chinese population in each borough
+chinese_boroughs <- chinese_population_plot |>
+  group_by(boro_name) |>
+  summarise(
+    population_estimate = sum(population_estimate, na.rm = TRUE),
+    .groups = "drop") |>
+  mutate(
+    data_id = boro_name,
+    tooltip = glue(
+      "Borough: {boro_name}
+      Chinese Population: {scales::comma(population_estimate)}"))
+
+#Create and format bar chart
+chinese_borough_chart <- ggplot(
+  chinese_boroughs,
+  aes(
+    x = reorder(boro_name, population_estimate),
+    y = population_estimate,
+    data_id = boro_name,
+    fill = population_estimate,
+    tooltip = tooltip)) +
+  geom_col_interactive(width = 0.60) +
+  scale_x_discrete(expand = expansion(mult = c(0, 0))) +
+  coord_flip() +
+  scale_y_continuous(labels = scales::comma) +
+  scale_fill_gradient(
+    low = "#363737",
+    high = "#4C78A8",
+    labels = scales::comma,
+    name = "Population") +
+  xlab("") +
+  ylab("Chinese Population") +
+  labs(
+    caption = "Data provided by U.S. Census Bureau ACS and NYC Department of City Planning") +
+  theme_minimal()
+
+#Combine map and bar chart
+chinese_nyc_combined <- chinese_ny_map /
+  chinese_borough_chart +
+  plot_layout(heights = c(2, 1.5))
+
+#Adjust dimensions and hover settings
+girafe(
+  ggobj = chinese_nyc_combined,
+  width_svg = 10,
+  height_svg = 12,
+  options = list(
+    opts_hover(
+      css = "stroke:black;stroke-width:1px;"),
+    opts_hover_inv(
+      css = "opacity:0.25;"),
+    opts_selection(
+      type = "multiple",
+      only_shiny = FALSE,
+      css = "")))
+
+
+#Inline code
+most_chinese_population <- nyc_chinese_neighborhoods |>
+  slice_max(population_estimate, n = 1) |>
+  pull(population_estimate)
+
+#Total Chinese population across NYC neighborhoods
+nyc_chinese_total <- NYC_NTA_POPULATION |>
+  filter(variable == "chinese") |>
+  summarise(
+    total = sum(population_estimate, na.rm = TRUE)) |>
+  pull(total)
+
+#Top 5 Chinese population neighborhoods
+top_chinese_ntas <- NYC_NTA_POPULATION |>
+  filter(variable == "chinese") |>
+  arrange(desc(population_estimate)) |>
+  slice_max(population_estimate, n = 5) |>
+  summarize(top_5_population = sum(population_estimate)) |>
+  pull(top_5_population)
+```
+
+The major hub of Chinese population is Flushing, Queens with `r format(most_chinese_population, big.mark = ",", scientific = FALSE)` residents.
+
+New York City has an distinct distribution of Chinese residents, with major concentrations in several neighborhoods such as Flushing in Queens, Bensonhurst in Brooklyn, and Chinatown in Manhattan. The top five neighborhoods with the largest Chinese populations account for approximately `r scales::percent(top_chinese_ntas / nyc_chinese_total, accuracy = 0.001)` of the city's total Chinese population. This indicates the Chinese population is concentrated in several major neighborhoods, but nearly 80% live across the remaining New York City neighborhoods.
+
+These neighborhoods have amassed a prominent Chinese population and developed communities supported by established community centers, restaurants, and religious institutions. Beyond the main concentrations, the distribution of the Chinese population has spread into other neighborhoods, bringing Chinese influence into more areas across New York City.
+
+<br>
+
+::: {.callout-note title="Sources" collapse="true"}
+
+- [United States Census Bureau — American Community Survey](https://data.census.gov/)
+- [NYC Deparment of City Planning — Neighborhood Tabulation Areas (NTAs)](https://www.nyc.gov/content/planning/pages/resources/datasets/neighborhood-tabulation)
+- [NYC Open Data — Primary Land Use Tax Lot Output (PLUTO)](https://data.cityofnewyork.us/City-Government/Primary-Land-Use-Tax-Lot-Output-PLUTO-/64uk-42ks/about_data)
+- [History of Chinese Immigrants in the United States](https://www.ebsco.com/research-starters/social-sciences-and-humanities/chinese-immigrants/)
+
+:::
+
+
+::: {.callout-note title="AI Usage Statement" collapse="true"}
+
+ChatGPT was used to help write and debug some of the code in this project. Generative AI was not used on any of the non-code text.
+
+:::
