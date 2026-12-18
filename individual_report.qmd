@@ -2775,6 +2775,8 @@ However, it is important to note that the probability bin only contained two mar
 
 
 ```{r}
+#| code-fold: true
+#| code-summary: "Show Code"
 
 library(shiny)
 library(ggplot2)
@@ -2918,12 +2920,17 @@ shinyApp(ui, server)
 Although the analysis displays meaningful results, there are some potential limitations:
 
 1. Uneven Sport Sample Sizes
+
 Tennis accounts for approximately `r 16500 / 22470 * 100`% of the market contracts in the dataset. Therefore, the aggregated results are influenced by the tennis markets.
 
+
 2. Small Sample Sizes Within Certain Probability Ranges
+
 As seen in the UFC calibration plot, a large deviation occurred but contained very few observations. Since some probability ranges contain small sample sizes, it is important to interpret the results with caution.
 
+
 3. Implied Market Probabilities
+
 Kalshi prices were interpreted as the implied market probabilities, but are considered independent contracts that can be impacted by trading volume and participant behavior. Therefore, the market prices do not represent true probabilities for the events.
 
 <br>
