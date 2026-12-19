@@ -1,5 +1,5 @@
 ---
-title: "Sports Prediction Market Analysis"
+title: "Accuracy of Sports Prediction Market Analysis"
 subtitle: "Lydia Mei"
 execute:
   message: false
@@ -8,11 +8,11 @@ execute:
 
 ## Introduction
 
-Over the past five years, sport prediction markets have grown in popularity. Platforms such as Kalshi have made it easier for people to trade on sporting event outcomes. Increased accessibility and endorsements from prominent figures have contributed to this growth.
+Over the past five years, sports prediction markets have grown in popularity. Platforms such as Kalshi have made it easier for people to trade on sporting event outcomes. Increased accessibility and endorsements from prominent figures have contributed to this growth.
 
 Amid this growing interest, this project investigates the reliability of sports prediction markets. The central research question is: When are sports prediction markets most reliable, and what game and market conditions explain differences in their accuracy?
 
-This analysis focuses on how prediction accuracy differ between favorites and underdogs across four sports: basketball (NBA), American football (NFL), tennis (ATP and WTA), and mixed martial arts (UFC).
+This analysis focuses on how prediction accuracy differs between favorites and underdogs across four sports: basketball (NBA), American football (NFL), tennis (ATP and WTA), and mixed martial arts (UFC).
 
 The analysis uses data from two sources:
 
@@ -361,7 +361,7 @@ validate_audit <- function(x) {
 :::
 Reusable functions standardize data types and timestamps, ensuring consistent formatting.
 
-Quality checks verify that events contains exactly two contracts, valid outcomes, and price observations within the specified 1-2 hour window before event start.
+Quality checks verify that events contain exactly two contracts, valid outcomes, and price observations within the specified 1-2 hour window before event start.
 
 <br>
 
@@ -668,7 +668,7 @@ parse_board <- function(body, tour, day) {
 :::
 ESPN API responses are processed to extract individual competitions.
 
-Tennis is considered an individual-based sport for this project, so the data is restricted to ATP and WTA single matches. 
+Tennis is considered an individual-based sport for this project, so the data is restricted to ATP and WTA singles matches. 
 
 Records with exactly two competitors and a valid competition identifier are retained. Records are standardized into a consistent dataset and special conditions are identified for validation.
 
@@ -1366,7 +1366,7 @@ window_prices <- function(cfg, row, old = NULL) {
 }
 ```
 :::
-A prediction window is established between one to two hours prior to each event start. Observations within the window are retrieved.
+A prediction window is established between one and two hours prior to each event start. Observations within the window are retrieved.
 
 <br>
 
@@ -1727,7 +1727,7 @@ Most events have valid prices for both opposing contracts, but some only contain
 
 # Exploratory Data Analysis
 
-The summary provides an overview on the collected data across the NBA, NFL, tennis, and UFC.
+The summary provides an overview of the collected data across the NBA, NFL, tennis, and UFC.
 ```{r}
 #| code-fold: true
 #| code-summary: "Show Code"
@@ -1800,7 +1800,7 @@ The dataset contains `r format(sum(sports_summary$unique_events), big.mark = ","
 
 After validating historical price records, tennis experienced the largest reduction in valid observations.
 
-NFL and NBA events have the highest average price records per market. This may be due to the number of days between each game, providing more opportunities to collect price observations. In contrast, UFC and tennis have fewer average records, potentially due to the structure of the sport. UFC fights occur less frequently, while tennis tournaments feature matches almost daily.
+NFL and NBA events have the highest average number of price records per market. This may be due to the number of days between each game, providing more opportunities to collect price observations. In contrast, UFC and tennis have fewer average records, potentially due to the structure of the sport. UFC fights occur less frequently, while tennis tournaments feature matches almost daily.
 
 Tennis accounts for approximately `r tennis_market_percentage`% of all contracts. This disproportionate representation may reflect the high number of tournament participants. For example, the NFL can feature a maximum of 16 games in one week, while the first round of major tennis tournaments can include up to 64 singles matches.
 
@@ -2101,7 +2101,7 @@ combined_probability_summary |>
     style = cell_text(color = "white", weight = "bold"),
     locations = cells_column_labels())
 ```
-The average combined probability and median across all four sports is 101%. This indicates that combined probabilities are close to 100%, but slightly exceeds it.
+The average combined probability and median across all four sports are 101%. This indicates that combined probabilities are close to 100%, but slightly exceeds it.
 
 The NFL and NBA have relatively narrow probability ranges. Their standard deviations of 0.64% and 0.62% indicate little variation.
 
@@ -2216,7 +2216,7 @@ probability_gap_summary |>
     style = cell_text(color = "white", weight = "bold"),
     locations = cells_column_labels())
 ```
-The NBA, Tennis, and UFC have relatively similar average probably gaps. In comparison, the NFL has a smaller average and median gap, suggesting that matchups are generally more closely aligned probabilities between favorites and underdogs.
+The NBA, Tennis, and UFC have relatively similar average probability gaps. In comparison, the NFL has a smaller average and median gap, suggesting that matchups are generally more closely aligned probabilities between favorites and underdogs.
 
 The box plot visualizes the five number summary.
 ```{r}
@@ -2312,9 +2312,37 @@ results |>
   tab_style(
     style = cell_text(color = "white", weight = "bold"),
     locations = cells_column_labels())
+
+#Bootstrap calculation
+#Bootstrap confidence interval for the difference in Brier scores
+set.seed(9750)
+
+paired_differences <- paired_scored_prices |>
+  mutate(brier_score = (probability - outcome)^2) |>
+  select(event_ticker, market_type, brier_score) |>
+  pivot_wider(
+    names_from = market_type,
+    values_from = brier_score) |>
+  mutate(difference = Favorite - Underdog)
+
+#Generate 5,000 bootstrap samples
+bootstrap_results <- paired_differences |>
+  expand_grid(replicate = 1:5000) |>
+  group_by(replicate) |>
+  mutate(difference_resampled = sample(difference, replace = TRUE)) |>
+  summarize(
+    mean_difference = mean(difference_resampled),
+    .groups = "drop")
+
+#Calculate the 95% bootstrap confidence interval
+bootstrap_ci <- bootstrap_results |>
+  summarize(
+    lower = quantile(mean_difference, 0.025),
+    upper = quantile(mean_difference, 0.975))
+
 ```
 
-Favorites and underdogs had nearly identical Brier Scores and their average predicted win rates were closely aligned with actual outcomes. This suggests that Kalshi had similar predictive accuracy for both groups approximately one hour before event start.
+Favorites and underdogs had nearly identical Brier Scores and their average predicted win rates closely matched actual outcomes. Additionally, a 5,000 replicate Bootstrap estimated the 95% confidence interval for Brier Score differences as [`r format(round(bootstrap_ci$lower, 6), scientific = FALSE)`, `r format(round(bootstrap_ci$upper, 6), scientific = FALSE)`]. The interval includes zero, suggesting similar predictive accuracy for both groups approximately one hour before event start.
 
 <br>
 
@@ -2763,7 +2791,7 @@ These findings address the overarching research question by showing that market 
 ## Related Project Work
 This analysis was part of a group project examining the reliability of sports prediction markets across various game and market characteristics.
 
-Additional Context and Complementary Analayses:
+Additional Context and Complementary Analyses:
 
 - [Group Summary](https://shanejasonviola.github.io/STA9750-2026-FALL/summary_report.html): Complete analysis of collective findings
 - [Shane Viola - Individual Analysis](https://shanejasonviola.github.io/STA9750-2026-FALL/individual_report.html): Examines prediction accuracy across different sports
