@@ -1,6 +1,7 @@
 ---
-title: "Accuracy of Sports Prediction Market Analysis"
-subtitle: "Lydia Mei"
+title: "Sports Prediction Market Reliability"
+subtitle: "How Does Prediction Accuracy Differ Between Favorites and Underdogs?"
+author: "Lydia Mei"
 execute:
   message: false
   warning: false
