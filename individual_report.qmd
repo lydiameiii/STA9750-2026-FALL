@@ -8,7 +8,7 @@ execute:
 
 ## Introduction
 
-Over the past five years, sport prediction markets have grown in popularity and visibility. Online betting platforms, such as Kalshi and Polymarket, have made it easier for people to trade on the outcomes of sporting events. Increased accessibility and endorsements from prominent figures have contributed to this growth.
+Over the past five years, sport prediction markets have grown in popularity. Platforms such as Kalshi have made it easier for people to trade on sporting event outcomes. Increased accessibility and endorsements from prominent figures have contributed to this growth.
 
 Amid this growing interest, this project investigates the reliability of sports prediction markets. The central research question is: When are sports prediction markets most reliable, and what game and market conditions explain differences in their accuracy?
 
@@ -16,28 +16,30 @@ This analysis focuses on how prediction accuracy differ between favorites and un
 
 The analysis uses data from two sources:
 
-- Kalshi API: Sporting event details and historical market prices
+- Kalshi API: Sporting market details and historical market prices
 - ESPN API Endpoints: Sporting event information and event start times
 
 <br>
 
-## Data Acquisition and Preparation
-This section describes the data collection process for the NBA, NFL, Tennis, and UFC from Kalshi and ESPN. The workflow includes data acquisition, standardization, event matching, outcome verification, and historical price extraction.
+## Data Acquisition and Processing
+This section describes the data collection process for all four sports from Kalshi and ESPN. The workflow includes data extraction, standardization, event matching, and validation.
 
 <br>
 
-#### Environment Setup and Reusable Validation Functions
+#### Configuration
 
 ::: {.callout-note title="Package and Configuration" collapse="true"}
 ```{r}
-# Both switches are FALSE for a normal cached run.
+#Switches are FALSE for a normal cached run.
 refresh_data <- FALSE
 install_missing_packages <- FALSE
 
+#List of packages needed for analysis
 required_packages <- c(
   "dplyr", "tibble", "httr2", "digest", "readr", "lubridate", "tidyverse", "stringr", "rvest", "skimr", "gt", "ggplot2", "ggiraph", "glue", "patchwork", "ggrepel"
 )
 
+#Download any missing packages
 missing_packages <- required_packages[
   !vapply(required_packages, requireNamespace, logical(1), quietly = TRUE)
 ]
@@ -58,6 +60,7 @@ if (length(missing_packages)) {
   )
 }
 
+#Load libraries into environment
 library(dplyr, warn.conflicts = FALSE)
 library(tibble)
 library(httr2)
@@ -78,13 +81,11 @@ library(ggrepel)
 Sys.setenv(SPORTS_OFFLINE = if (refresh_data) "0" else "1")
 ```
 :::
-The required packages and downloaded and their respective libraries are imported.
-
-<br>
 
 ::: {.callout-note title="Data Management Functions" collapse="true"}
 ```{r}
-# Define sports, tour, Kalshi ticker, and ESPN route
+
+#Define sports, tour, Kalshi ticker, and ESPN route
 series <- data.frame(
   sport = c("NBA", "NFL", "Tennis", "Tennis", "UFC"),
   tour = c("NBA", "NFL", "ATP", "WTA", "UFC"),
@@ -95,7 +96,7 @@ series <- data.frame(
 kalshi <- "https://external-api.kalshi.com/trade-api/v2"
 espn <- "https://site.api.espn.com/apis/site/v2/sports"
 
-# Study dates
+#Established fixed date
 original_date <- as.Date("2026-12-10")
 analysis_date <- if (refresh_data) {
   as.Date(Sys.time(), tz = "UTC")
@@ -103,23 +104,23 @@ analysis_date <- if (refresh_data) {
   original_date
 }
 
-# Main data directories
+#Define directories for data
 data_dir <- file.path("data", "sports")
 
 raw_dir <- file.path(data_dir, "raw")
 processed_dir <- file.path(data_dir, "processed")
 analysis_dir <- file.path(data_dir, "analysis")
 
-# Create directories
+#Create directories
 dir.create(raw_dir, recursive = TRUE, showWarnings = FALSE)
 dir.create(processed_dir, recursive = TRUE, showWarnings = FALSE)
 dir.create(analysis_dir, recursive = TRUE, showWarnings = FALSE)
 
-# Directory aliases used by the rest of the workflow
+#Directory aliases
 inventory_dir <- raw_dir
 run_dir <- analysis_dir
 
-# API and request-cache settings
+#Establish API settings
 full_cfg <- list(
   run = run_dir,
   raw = file.path(run_dir, "requests"),
@@ -128,15 +129,15 @@ full_cfg <- list(
 )
 ```
 :::
-A centralized configuration ensures the same data collection workflow can be reused across all four sports. The data frame maps each sport and competition to its corresponding Kalshi market series and ESPN API endpoint.
+A centralized configuration ensures the same data collection workflow can be reused across all four sports. The data frame maps each sport and competition to its corresponding Kalshi market series and ESPN endpoint.
 
-Tennis is listed twice to accommodate both ATP and WTA tennis tours. A fixed analysis date supports, while separate directories organize raw, processed, and analytical datasets.
+Tennis is listed twice to accommodate both ATP and WTA tennis tours. A fixed analysis date supports reproducibility, while separate directories organize datasets.
 
 <br>
 
 ::: {.callout-note title="File Path and Caching" collapse="true"}
 ```{r}
-# Define file paths
+#Define paths for the csv files
 snapshot_paths <- c(
   file.path(raw_dir, "complete_market_inventory.csv"),
   file.path(raw_dir, "complete_espn_inventory.csv"),
@@ -153,6 +154,7 @@ if (!refresh_data) {
       "\nNo API requests were made.")
   }}
 
+#Loads existing cached files
 remember <- function(path, build) {
   if (file.exists(path)) return(readRDS(path))
   dir.create(dirname(path), showWarnings = FALSE, recursive = TRUE)
@@ -164,6 +166,7 @@ remember <- function(path, build) {
   ans
 }
 
+#Retrieve and save responses when they are not available
 fetch_json <- function(cfg, url, query, field, allow_404 = FALSE) {
   key <- digest::digest(list(url, query), algo = "xxhash64")
   path <- file.path(cfg$raw, paste0(key, ".rds"))
@@ -182,9 +185,7 @@ fetch_json <- function(cfg, url, query, field, allow_404 = FALSE) {
 }
 ```
 :::
-Caching functions reuse previously retrieved API responses and locally saved files to reduce uneccessary API requests.
-
-The `remember()` loads existing cached files, while `fetch_json()` function retrieves and saves responses when they are not available.
+Caching functions reuse previously retrieved API responses and locally saved files to reduce unnecessary API requests.
 
 <br>
 
@@ -226,14 +227,14 @@ write_snapshot <- function(x, path, overwrite = FALSE) {
 }
 ```
 :::
-The `write_snapshot()` function saves standardized, while also keeping existing snapshots unless overwriting is specifically requested.
+Additional functions save standardized datasets and keep existing snapshots unless overwriting is requested.
 
 
 <br>
 
 ::: {.callout-note title="Standardizing Date and Creating Quality Checks" collapse="true"}
 ```{r}
-# Reading saved CSV files function
+#Reading saved CSV files function
 read_saved_csv <- function(path) {
   if (!file.exists(path)) stop("Missing saved CSV: ", path)
 
@@ -267,6 +268,7 @@ value <- function(x, fallback = NA_character_) {
   }
 }
 
+#Convert dates and timestamps into a standard format
 epoch <- function(x) {
   if (inherits(x, "POSIXt") || is.numeric(x)) {
     return(as.numeric(x))
@@ -286,6 +288,7 @@ epoch <- function(x) {
   )
 }
 
+#Converts date into a standard format
 iso <- function(x) {
   format(
     as.POSIXct(x, origin = "1970-01-01", tz = "UTC"),
@@ -294,14 +297,14 @@ iso <- function(x) {
   )
 }
 
+#Standardize start of day
 day_start <- function(d) {
   epoch(paste0(d, "T00:00:00Z"))
 }
 
+#Verify each event has exactly two contracts, 
 validate_audit <- function(x) {
 
-
-  # Check basic audit structure
   stopifnot(
     nrow(x) > 0,
     !anyNA(x$reason),
@@ -309,8 +312,6 @@ validate_audit <- function(x) {
     !anyNA(x$ticker),
     !anyDuplicated(paste(x$event_ticker, x$ticker))
   )
-
-  # Verify that each event has exactly two contracts
   contract_counts <- x |>
     count(event_ticker)
 
@@ -318,11 +319,11 @@ validate_audit <- function(x) {
     all(contract_counts$n == 2)
   )
 
-  # Validate successfully scored contracts
+  #Validate successfully scored contracts
   scored <- x |>
     filter(reason == "scored")
 
-  # Print invalid probability records if any exist
+  #Identify invalid probability records if any exist
   print(
     scored |>
       filter(is.na(probability)) |>
@@ -358,17 +359,17 @@ validate_audit <- function(x) {
 }
 ```
 :::
-Reusable functions standardize imported data types and convert timestamps, ensuring consistent formatting for seamless joining of Kalshi and ESPN records.
+Reusable functions standardize data types and timestamps, ensuring consistent formatting.
 
-Quality checks verify that each event contains exactly two contracts, valid outcomes, valid probabilities, and price observations within the specified 1-2 hour window before event start.
+Quality checks verify that events contains exactly two contracts, valid outcomes, and price observations within the specified 1-2 hour window before event start.
 
 <br>
 
-#### Kalshi Market Data Acquisition
+#### Kalshi Market Acquisition
 
 ::: {.callout-note title="Event Date Extraction" collapse="true"}
 ```{r}
-
+#Extract the event date from the event ticker
 ticker_date <- function(x) {
   token <- sub("^[^-]+-", "", x)
   valid <- grepl("^[0-9]{2}[A-Z]{3}[0-9]{2}", token)
@@ -394,13 +395,15 @@ The function obtains event dates from Kalshi tickers and standardizes the date f
 
 ::: {.callout-note title="Acquiring Kalshi Market Data" collapse="true"}
 ```{r}
-
+#Create function to retrieve market data from Kalshi API
 acquire_markets <- function() {
 
+  #Loop through each previously defined series
   parts <- lapply(seq_len(nrow(series)), function(i) {
 
     bind_rows(lapply(c("Recent", "Historical"), function(tier) {
 
+      #Select correct API endpoing 
       url <- paste0(
         kalshi,
         if (tier == "Recent") "/markets" else "/historical/markets"
@@ -416,10 +419,12 @@ acquire_markets <- function() {
       pages <- list()
       seen <- character()
 
+      #Retrieve API pages
       repeat {
 
         body <- fetch_json(full_cfg, url, query, "markets")
 
+        #Extract the necessary market information
         pages[[length(pages) + 1L]] <- bind_rows(
           lapply(body$markets, function(m) {
 
@@ -438,6 +443,7 @@ acquire_markets <- function() {
           })
         )
 
+        #Determines if there are more API pages to parse
         cursor <- value(body$cursor, "")
 
         if (!nzchar(cursor)) break
@@ -447,6 +453,7 @@ acquire_markets <- function() {
         query$cursor <- cursor
       }
 
+      #Combined pages and add descriptive sport details
       bind_rows(pages)
 
     })) |>
@@ -479,24 +486,27 @@ complete_inventory$Event_Date <- as.Date(
   complete_inventory$Event_Date
 )
 
+#Checks for duplicates
 stopifnot(!anyDuplicated(complete_inventory$Market_Ticker))
 ```
 :::
-Market data is retrieved from the Kalshi API for each sport. The collected records are standardized into a dataset containing identifiers, contract details, participant information, and results. 
+The market records are standardized into a dataset containing identifiers, contract details, participant information, and results. 
 
-The data is saved locally and a validation check confirms each market ticker is unique.
+The dataset is saved locally and a validation check confirms each market ticker is unique.
 
 <br>
 
-#### ESPN Data
+#### ESPN Event Acquisition
 
 ::: {.callout-note title="Participant Name Standardization Function" collapse="true"}
 ```{r}
-
+#Create function to extract different possible name variations
 side_labels <- function(a) {
 
+  #Identifies if participant is a team or individual
   person <- if (!is.null(a$team)) a$team else a$athlete
 
+  #Extract different name variants
   labels <- unique(
     unlist(
       person[c(
@@ -518,6 +528,7 @@ side_labels <- function(a) {
   )
 }
 
+#Define columns and data types to standardize ESPN data
 espn_template <- tibble(
   tour = character(),
   espn_event_id = character(),
@@ -537,15 +548,13 @@ espn_template <- tibble(
 )
 ```
 :::
-This function extracts different participant name variations, including full name, short names, nicknames, and abbreviations. These name variations make it easier to match ESPN participants with Kalshi markets despite different formatting.
-
-Predefined columns and data types are established across varying competitions and sports.
+This function extracts participant name variations, including full name, short names, nicknames, and abbreviations. These variations make it easier to match ESPN participants with Kalshi markets despite different formatting.
 
 <br>
 
 ::: {.callout-note title="Processing ESPN Responses" collapse="true"}
 ```{r}
-
+#Function processes raw ESPN data and converts to a standardized dataset 
 parse_board <- function(body, tour, day) {
 
   rows <- list()
@@ -554,6 +563,7 @@ parse_board <- function(body, tour, day) {
 
     comps <- e$competitions
 
+    #Handles ATP and WTA tennis tours separately
     if (tour %in% c("ATP", "WTA")) {
 
       slug <- if (tour == "ATP") {
@@ -579,12 +589,14 @@ parse_board <- function(body, tour, day) {
 
       if (length(s) != 2L || is.null(match$id)) next
 
+      #UFC uses overall event date
       stamp <- if (tour == "UFC") {
         e$date
       } else {
         value(match$date, value(match$startDate))
       }
 
+      #Convert to standardized timestamp
       epoch_start <- epoch(value(stamp))
 
       if (
@@ -599,18 +611,21 @@ parse_board <- function(body, tour, day) {
         collapse = " "
       )
 
+      #Identify unusual event
       flags <- paste(
         value(stat$name, ""),
         value(stat$description, ""),
         notes
       )
 
+      #Combine into one string
       special <- grepl(
         "walkover|walk.over|retir(ed|ement)|no contest|cancel|abandon|defaulted",
         flags,
         ignore.case = TRUE
       )
 
+      #Extract competitor names
       display <- function(x) {
         value(
           (if (is.null(x$team)) x$athlete else x$team)$displayName
@@ -630,6 +645,7 @@ parse_board <- function(body, tour, day) {
           "ESPN competition start"
         },
 
+        #Validates timestamp
         valid_time = is.finite(epoch_start) &&
           !identical(match$timeValid, FALSE) &&
           grepl("T[0-9]{2}:[0-9]{2}", value(stamp, "")),
@@ -650,26 +666,26 @@ parse_board <- function(body, tour, day) {
 }
 ```
 :::
-The function processes ESPN API responses and extracts individual competitions.
+ESPN API responses are processed to extract individual competitions.
 
 Tennis is considered an individual-based sport for this project, so the data is restricted to ATP and WTA single matches. 
 
-Records with exactly two competitors and a valid competition identifier were retained.
-
-The records are standardized into a consistent dataset containing matchups, start times, participant names, results, and event status. Special conditions are identified for validation.
+Records with exactly two competitors and a valid competition identifier are retained. Records are standardized into a consistent dataset and special conditions are identified for validation.
 
 <br>
 
 ::: {.callout-note title="Acquire ESPN Records" collapse="true"}
 ```{r}
-
+#Retrieves ESPN events
 acquire_espn <- function(tour_id) {
 
+  #Previously defined remember function to cache ESPN results
   remember(
     file.path(run_dir, paste0("espn-", tour_id, ".rds")),
 
     function() {
 
+      #Identify event dates from Kalshi data for the requested competition 
       dates <- complete_inventory$Event_Date[
         complete_inventory$League == tour_id
       ]
@@ -681,12 +697,15 @@ acquire_espn <- function(tour_id) {
 
       if (!length(dates)) return(espn_template)
 
+      #One day before and one day after Kalshi event date
+      #Accounts for scheduling and time zone differences in ESPN and Kalshi
       days <- seq(
         min(dates) - 1,
         min(max(dates) + 1, analysis_date),
         by = "day"
       )
 
+      #Creates appropriate ESPN endpoing based on sport
       url <- paste0(
         espn,
         "/",
@@ -699,6 +718,7 @@ acquire_espn <- function(tour_id) {
 
         lapply(as.character(days), function(day) {
 
+          #Retrieves previously created function to retrieve ESPN data
           body <- fetch_json(
             full_cfg,
             url,
@@ -783,17 +803,16 @@ acquisition_summary <- tribble(
 ```
 :::
 
-The function retrieves ESPN records from ESPN using event dates identified in the Kalshi market. Records collected from the relevant date ranges are then combined, standardized and de-duplicated.
-
-The completed ESPN dataset is saved locally, and a summary is created to document the information collected, respective source, and the purpose.
+ESPN records are retrieved using event dates identified from Kalshi markets. Records collected from the relevant date ranges are combined, standardized, and de-duplicated.
 
 <br>
 
-#### Market Preparation
+#### Market Data Preparation
 
 ::: {.callout-note title="Standardizing Kalshi Data" collapse="true"}
 ```{r}
-
+#Recodes league names into sport names
+#Tennis is not included because it is already labeled tennis
 display_sport <- function(x) {
   recode(x,
     "NBA" = "Basketball",
@@ -802,6 +821,7 @@ display_sport <- function(x) {
   )
 }
 
+#Creates new dataset with specified renamed columns
 full_contracts <- complete_inventory |>
   transmute(
     sport = Sport,
@@ -820,6 +840,7 @@ full_contracts <- complete_inventory |>
     event_day = Event_Date,
     status = Status
   ) |>
+  #Retains contracts that meet all five criteria
   filter(
     !is.na(event_day),
     event_day <= full_cfg$last,
@@ -830,13 +851,13 @@ full_contracts <- complete_inventory |>
 ```
 :::
 
-The Kalshi market inventory is standardized and filtered to retain markets with valid event dates and settlement timestamps within the cutoff period.
+Kalshi market inventory is standardized and filtered to retain markets with valid event dates and settlement timestamps within the cutoff period.
 
 <br>
 
 ::: {.callout-note title="Identifying Eligible Events" collapse="true"}
 ```{r}
-
+#Keeps the contracts with eligible event
 full_event_frame <- full_contracts |>
   group_by(sport, tour, event_ticker) |>
   summarize(
@@ -848,6 +869,7 @@ full_event_frame <- full_contracts |>
     Unique_Sides = n_distinct(side, na.rm = TRUE),
     .groups = "drop"
   ) |>
+  #Events must meet all criteria
   mutate(
     Eligible = Contracts == 2 &
       YES_Results == 1 &
@@ -863,7 +885,7 @@ eligible_contracts <- full_contracts |>
   )
 ```
 :::
-Events are evaluated to exactly two opposing participants are identified and no missing labels. The join retains only the records that meet all the eligibility requirements.
+Events must have exactly two opposing participants with no missing labels. The join retains only the records that meet all the eligibility requirements.
 
 <br>
 
@@ -871,7 +893,7 @@ Events are evaluated to exactly two opposing participants are identified and no 
 
 ::: {.callout-note title="Participant Matching Functions" collapse="true"}
 ```{r}
-
+#Standardize participant names
 normalize <- function(x) {
 
   ascii <- iconv(
@@ -884,6 +906,7 @@ normalize <- function(x) {
   gsub("[^a-z0-9]", "", tolower(ascii))
 }
 
+#Matches participants
 matches_side <- function(label, ticker, tour, aliases) {
 
   fields <- normalize(
@@ -903,13 +926,15 @@ matches_side <- function(label, ticker, tour, aliases) {
 }
 ```
 :::
-Participant names are standardized by converting them to lowercase, transliterating accented characters, and removing spaces and punctuation. Then, Kalshi names are compared against the name variations previously extracted from ESPN. NBA and NFL events use the market ticker is used as an additional matching identifier.
+Participant names are standardized by converting them to lowercase, transliterating accented characters, and removing spaces and punctuation. Then, Kalshi names are compared against the name variations previously extracted from ESPN.
+
+NBA and NFL events use the market ticker as an additional matching identifier.
 
 <br>
 
-::: {.callout-note title="Kalshi and ESPN Matching Code" collapse="true"}
+::: {.callout-note title="Kalshi and ESPN Matching" collapse="true"}
 ```{r}
-
+#Takes Kalshi contracts and searches for corresponding ESPN event
 join_event <- function(k, boards) {
 
   k <- arrange(k, ticker)
@@ -938,6 +963,7 @@ join_event <- function(k, boards) {
     reason = "unmatched pair"
   )
 
+  #Validates Kalshi contracts
   if (nrow(k) != 2L ||
       anyNA(k$side) ||
       anyDuplicated(k$ticker)) {
@@ -974,6 +1000,7 @@ join_event <- function(k, boards) {
     return(row)
   }
 
+  #Compares participant names
   side_test <- function(i, labels) {
     vapply(
       labels,
@@ -1088,15 +1115,15 @@ join_event <- function(k, boards) {
 }
 ```
 :::
-Each Kalshi event is matched against ESPN events from the same sport occurring within one day of the Kalshi event date. 
+Each event is matched against ESPN events from the same sport occurring within one day of the Kalshi event date. 
 
 Matches must have exactly one ESPN competition and pass validation checks. Otherwise, records are flagged.
 
 <br>
 
-::: {.callout-note title="Event Matching and Validation Code" collapse="true"}
+::: {.callout-note title="Event Matching and Validation" collapse="true"}
 ```{r}
-
+#Checks that an ESPN event has not been matched to multiple Kalshi events
 join_sources <- function(contracts, boards) {
 
   if (!nrow(contracts)) {
@@ -1149,15 +1176,15 @@ stopifnot(
 )
 ```
 :::
-Matching results are combined into a single dataset. Validation checks confirm ensure each Kalshi event only appears once and that all eligible events were included.
+Matching results are combined into one dataset. Validation confirms that each Kalshi event only appears once and that all eligible events were included.
 
 <br>
 
 #### Outcome Verification
 
-::: {.callout-note title="Verified Outcome Preparation Code" collapse="true"}
+::: {.callout-note title="Verified Outcome Preparation" collapse="true"}
 ```{r}
-
+#Validation checks to keep the Kalshi events that were successfully matched to ESPN 
 verified_path <- file.path(
   processed_dir,
   "complete_verified_events.csv"
@@ -1199,15 +1226,15 @@ stopifnot(
 )
 ```
 :::
-The Kalshi and ESPN events that successfully pass all validation checks are saved in a dataset for price acquisition Additional validation checks confirm each event only appears once, has a valid ESPN identifier, and is not matched to another Kalshi event.
+Kalshi and ESPN events that successfully pass all validation checks are saved in a dataset for price acquisition.
 
 <br>
 
-#### Extracting Candlestick Prices
+#### Historical Price Extraction
 
 ::: {.callout-note title="Candlestick Extraction" collapse="true"}
 ```{r}
-
+#Function to extract closing prices from candlestick
 price_template <- tibble(
   end = double(),
   p = double()
@@ -1231,13 +1258,13 @@ read_candles <- function(body) {
 }
 ```
 :::
-A standard format is defined to extract one-minute candlestick timestamps and prices from Kalshi. 
+A standard format is defined to extract one-minute Kalshi candlestick timestamps and prices.
 
 <br>
 
 ::: {.callout-note title="Timing Window" collapse="true"}
 ```{r}
-
+#Retrieves prices for verified events during window before event start
 window_prices <- function(cfg, row, old = NULL) {
 
   start <- epoch(row$start_utc)
@@ -1339,13 +1366,13 @@ window_prices <- function(cfg, row, old = NULL) {
 }
 ```
 :::
-A prediction window is established between one to two hours prior to each event start. One-minute observations within the window are retrieved.
+A prediction window is established between one to two hours prior to each event start. Observations within the window are retrieved.
 
 <br>
 
 ::: {.callout-note title="Price Selection" collapse="true"}
 ```{r}
-
+#Selects latest valid price within the 1-2 hours window before the event
 price_event <- function(cfg, row, old = NULL) {
 
   row$candle_utc <- NA_character_
@@ -1355,8 +1382,10 @@ price_event <- function(cfg, row, old = NULL) {
   row$valid_closes <- NA_integer_
   row$candle_source <- NA_character_
 
+  #Skips events that failed validation
   if (row$reason != "ready for price") return(row)
 
+  #Retrieve observations
   ans <- window_prices(cfg, row, old = NULL)
 
   rows <- ans$rows
@@ -1373,6 +1402,7 @@ price_event <- function(cfg, row, old = NULL) {
   row$candles_in_window <- nrow(rows)
   row$valid_closes <- nrow(valid)
 
+  #Handles events without valid prices
   if (!nrow(valid)) {
 
     row$reason <- if (nrow(rows)) {
@@ -1389,8 +1419,10 @@ price_event <- function(cfg, row, old = NULL) {
     return(row)
   }
 
+  #Selects closing price
   row$candle_utc <- iso(valid$end[1])
 
+  #Calculates number of minutes before event start for each candlestick
   row$minutes_before <- (
     epoch(row$start_utc) - valid$end[1]
   ) / 60
@@ -1403,13 +1435,13 @@ price_event <- function(cfg, row, old = NULL) {
 }
 ```
 :::
-The latest valid closing price within the one to two hour window is selected for each contract. This provides the market probability closest to the one hour cutoff point before each event.
+The latest valid closing price within the window is selected. This selects the market probability closest to the one hour cutoff point before each event.
 
 <br>
 
 ::: {.callout-note title="Matching ESPN to Both Kalshi Contracts" collapse="true"}
 ```{r}
-
+#Combines both contracts for verified events
 both_contracts <- eligible_contracts |>
   inner_join(
     full_verified |>
@@ -1484,13 +1516,13 @@ stopifnot(
 )
 ```
 :::
-Verified ESPN events are joined to their two eligible Kalshi contracts, so both opponents can be analyzed. Validation checks ensure each event contains exactly two contracts and outcomes consistent with the ESPN result.
+Verified ESPN events are joined to their two eligible Kalshi contracts. Validation checks ensure each event contains exactly two contracts and outcomes are consistent with ESPN results.
 
 <br>
 
 ::: {.callout-note title="Price Acquisition for Both Kalshi Contracts" collapse="true"}
 ```{r}
-
+#Define path files
 audit_path <- file.path(
   run_dir,
   "complete_one_minute_two_contract_price_audit.csv"
@@ -1501,7 +1533,7 @@ scored_path <- file.path(
   "complete_one_minute_two_contract_scored_events.csv"
 )
 
-# Preserve the original offline setting.
+#Preserve the original offline setting.
 run_price_acquisition <- function() {
 
   previous_offline <- Sys.getenv(
@@ -1519,11 +1551,9 @@ run_price_acquisition <- function() {
 
   }, add = TRUE)
 
-  # Permit missing historical candle requests.
-  # Existing market and ESPN CSV files are not reacquired.
   Sys.setenv(SPORTS_OFFLINE = "0")
 
-  # Acquire prices only when the audit does not exist.
+  #Acquire prices only when the audit does not exist.
   if (!file.exists(audit_path)) {
 
     audit <- bind_rows(
@@ -1579,7 +1609,7 @@ run_price_acquisition <- function() {
     write_snapshot(audit, audit_path)
   }
 
-  # Load the saved contract-level audit.
+  #Load the saved contract-level audit.
   two_contract_audit <- read_saved_csv(audit_path)
 
   validate_audit(two_contract_audit)
@@ -1591,7 +1621,7 @@ run_price_acquisition <- function() {
   )
 )
 
-  # Verify that the audit contains the expected contracts.
+  #Verify that the audit contains the expected contracts.
   stopifnot(
     nrow(two_contract_audit) == nrow(both_contracts),
 
@@ -1607,7 +1637,6 @@ run_price_acquisition <- function() {
     )
   )
 
-  # Verify that saved outcomes and event start times are current.
   expected <- both_contracts |>
     select(
       event_ticker,
@@ -1644,7 +1673,6 @@ run_price_acquisition <- function() {
     )
   )
 
-  # Create event-level summaries from scored contracts.
   two_contract_scored <- two_contract_audit |>
     filter(reason == "scored") |>
     group_by(sport, tour, event_ticker) |>
@@ -1654,7 +1682,6 @@ run_price_acquisition <- function() {
       .groups = "drop"
     )
 
-  # Save the derived output, replacing an older version.
   write_snapshot(
     two_contract_scored,
     scored_path,
@@ -1674,42 +1701,44 @@ two_contract_audit <- price_results$audit
 two_contract_scored <- price_results$scored
 ```
 :::
-Historical candlestick prices are retrieved for both Kalshi contracts of each verified event. Previously saved results are reused and checkpoint files retain acquisition.
+Historical prices are retrieved for both Kalshi contracts. Previously saved results are reused and checkpoint files save acquisition.
 
-Additional validation checks confirm that the extracted data match the already verified data.
+Additional validation confirms that extracted records match the verified event data.
 
 <br>
 
-#### Datasets Summary
+#### Data Acquisition Summary
 
 ::: {.callout-note title="Market Summary" collapse="true"}
 ```{r}
 skim(two_contract_audit)
 ```
 :::
-The final market dataset contains over 20,000 observations and 27 columns. The dataset contains market details, historical prices, and verified results. Approximately 93% of contracts contain valid closing price, with the prices were on average 65 minutes before event start.
+The dataset contains over 20,000 observations and 27 columns. Approximately 93% of contracts contain valid closing prices and have an average time of 65 minutes before event start.
 
 ::: {.callout-note title="Event Summary" collapse="true"}
 ```{r}
 skim(two_contract_scored)
 ```
 :::
-The summary indicates most events have valid prices for both opposing contracts, but some events only contain one contract with a usable price.
+Most events have valid prices for both opposing contracts, but some only contain one usable price.
 
 <br>
 
 # Exploratory Data Analysis
 
-After extracting, the acquisition summary provides an overview of the data collected across all four sports.
+The summary provides an overview on the collected data across the NBA, NFL, tennis, and UFC.
 ```{r}
 #| code-fold: true
 #| code-summary: "Show Code"
 
-# How many data records were extracted?
-# Set up datasets
+#Q1: How many data records were extracted?
+
+#Set up datasets
 sports_data <- two_contract_audit
 scored_events <- two_contract_scored
 
+#Calculate number of records
 sports_summary <- sports_data |>
   group_by(sport) |>
   summarize(
@@ -1718,12 +1747,11 @@ sports_summary <- sports_data |>
     total_observations = sum(candles_in_window, na.rm = TRUE),
     valid_price_observations = sum(valid_closes, na.rm = TRUE),
     avg_observations_per_contract = round(
-      valid_price_observations / unique_contracts, 2
-    ),
-    .groups = "drop"
-  ) |>
+      valid_price_observations / unique_contracts, 2),
+    .groups = "drop") |>
   arrange(desc(unique_events))
 
+#Create and format table
 sports_summary |>
   gt() |>
   cols_label(
@@ -1732,29 +1760,21 @@ sports_summary |>
     unique_events = "Total Unique Events",
     total_observations = "Total Historical Price Records",
     valid_price_observations = "Valid Price Records",
-    avg_observations_per_contract = "Average Price Records per Market"
-  ) |>
+    avg_observations_per_contract = "Average Price Records per Market") |>
   cols_align(align = "center") |>
   fmt_number(
     columns = c(
       unique_contracts,
       unique_events,
       total_observations,
-      valid_price_observations
-    ),
+      valid_price_observations),
     decimals = 0,
-    use_seps = TRUE
-  ) |>
+    use_seps = TRUE) |>
   fmt_number(
     columns = avg_observations_per_contract,
-    decimals = 2
-  ) |>
-  tab_header(
-    title = "Unique Sporting Events and Historical Prices by Sport"
-  ) |>
-  tab_source_note(
-    source_note = "Data provided by Kalshi API and ESPN API Endpoints"
-  ) |>
+    decimals = 2) |>
+  tab_header(title = "Unique Sporting Events and Historical Prices by Sport") |>
+  tab_source_note(source_note = "Data provided by Kalshi API and ESPN API Endpoints") |>
   tab_options(
     table.font.size = px(16),
     heading.title.font.size = px(22),
@@ -1764,61 +1784,62 @@ sports_summary |>
     column_labels.padding = px(10),
     data_row.padding = px(10),
     table.width = pct(100),
-    row.striping.include_table_body = TRUE
-  ) |>
+    row.striping.include_table_body = TRUE) |>
   tab_style(
     style = cell_text(color = "white", weight = "bold"),
-    locations = cells_column_labels()
-  )
+    locations = cells_column_labels())
+
+#Inline code for percentage of tennis markets
+tennis_market_percentage <- sports_summary |>
+  summarize(
+    percentage = round(
+      sum(unique_contracts[sport == "Tennis"]) / sum(unique_contracts) * 100, 2)) |>
+  pull(percentage)
 ```
-The dataset contains a total of 11,235 unique sporting events collected across the NBA, NFL, tennis, and UFC. Each event has two contracts for each opponent, resulting in 22,470 total contracts.
+The dataset contains `r format(sum(sports_summary$unique_events), big.mark = ",")` unique sporting events. Each event has two markets, resulting in `r format(sum(sports_summary$unique_contracts), big.mark = ",")` total contracts.
 
-After validating the historical price records, tennis experienced the most significant reduction in usuable observations.
+After validating historical price records, tennis experienced the largest reduction in valid observations.
 
-NFL and NBA events have the most average price records per market. This could be due to the number of days between each game, providing more opportunities to have collect price observations. In contrast, UFC and tennis have lower average price records per market. This may be due to the nature of the sport structure during the season. There are less UFC fights occurring throughout the year, while tennis tournaments feature numerous matches almost every day.
+NFL and NBA events have the highest average price records per market. This may be due to the number of days between each game, providing more opportunities to collect price observations. In contrast, UFC and tennis have fewer average records, potentially due to the structure of the sport. UFC fights occur less frequently, while tennis tournaments feature matches almost daily.
 
-Additionally, tennis accounts for approximately `r 16500 / 22470 * 100`% of all market contracts in the dataset This disproportionate representation may relate to the high number of participants in tournaments. For example, the NFL can feature a maximum of 16 games in one week, while the first round of major tennis tournaments can include up to 64 singles matches.
+Tennis accounts for approximately `r tennis_market_percentage`% of all contracts. This disproportionate representation may reflect the high number of tournament participants. For example, the NFL can feature a maximum of 16 games in one week, while the first round of major tennis tournaments can include up to 64 singles matches.
 
-Therefore, the overwhelming number tennis matches may disproportionately influence aggregate findings of the analysis.
+Therefore, tennis matches may influence the overall analysis.
 
 <br>
 
-To begin the analysis, each team or individual competitor was classified as a favorite or underdog using the closest available Kalshi market price approximately one hour before the event start. Kalshi prices range between $0 to $1, and are interpreted as the implied probabilities for all participants.
+To begin the analysis, each competitor was classified as a favorite or underdog using the closest available Kalshi market price approximately one hour before the event start. Prices range from $0 to $1 and represent implied probabilities.
 
-Predictions above 50% were classified as favorites, while those below were underdogs. Any events with exactly 50-50 odds were excluded since a classification could not be made.
+Predictions above 50% were classified as favorites, while those below were underdogs. Events with exactly 50% odds were excluded since a classification could not be made.
 
-Additionally matches without an inferred probability or a defined outcome were filtered excluded.
+Matches without an inferred probability or a defined outcome were excluded.
 ```{r}
 #| code-fold: true
 #| code-summary: "Show Code"
 
 #Q2: How many sporting events have matching favorite-underdog contracts?
 
-# Keep valid scored contracts
+#Keep valid scored contracts
 scored_prices <- sports_data |>
   mutate(
     probability = as.numeric(probability),
-    outcome = as.numeric(outcome)
-  ) |>
+    outcome = as.numeric(outcome)) |>
   filter(
     reason == "scored",
     !is.na(probability),
     between(probability, 0, 1),
-    !is.na(outcome)
-  )
+    !is.na(outcome))
 
-# Classify Favorite and Underdog contracts
+#Classify favorites and underdogs
 fav_under_classification <- scored_prices |>
   mutate(
     market_type = case_when(
       probability > 0.50 ~ "Favorite",
       probability < 0.50 ~ "Underdog",
-      TRUE ~ "Even"
-    )
-  ) |>
+      TRUE ~ "Even")) |>
   filter(market_type != "Even")
 
-# Summarize matching coverage by sport
+#Summarize matching coverage by sport
 matching_summary <- fav_under_classification |>
   group_by(sport, event_ticker) |>
   summarize(
@@ -1828,8 +1849,7 @@ matching_summary <- fav_under_classification |>
     matched = contracts == 2 &
       favorites == 1 &
       underdogs == 1,
-    .groups = "drop"
-  ) |>
+    .groups = "drop") |>
   group_by(sport) |>
   summarize(
     total_events = n(),
@@ -1837,9 +1857,9 @@ matching_summary <- fav_under_classification |>
     unmatched_events = sum(!matched),
     matching_percentage = matched_events / total_events,
     unmatched_percentage = 1 - matching_percentage,
-    .groups = "drop"
-  )
+    .groups = "drop")
 
+#Creaate and format table
 matching_summary |>
   gt() |>
   cols_label(
@@ -1848,28 +1868,22 @@ matching_summary |>
     matched_events = "Total Matched Events",
     unmatched_events = "Unmatched Events",
     matching_percentage = "Percentage Matched",
-    unmatched_percentage = "Percetage of Unmatched"
-  ) |>
+    unmatched_percentage = "Percetage of Unmatched") |>
   cols_align(align = "center") |>
   fmt_number(
     columns = c(
       total_events,
       matched_events,
-      unmatched_events
-    ),
+      unmatched_events),
     decimals = 0,
-    use_seps = TRUE
-  ) |>
+    use_seps = TRUE) |>
   fmt_percent(
     columns = c(matching_percentage, unmatched_percentage),
-    decimals = 2
-  ) |>
+    decimals = 2) |>
   tab_header(
-    title = "Total Number of Events After Filtering"
-  ) |>
+    title = "Total Number of Events After Filtering") |>
   tab_source_note(
-    source_note = "Data provided by Kalshi API and ESPN API Endpoints"
-  ) |>
+    source_note = "Data provided by Kalshi API and ESPN API Endpoints") |>
   tab_options(
     table.font.size = px(16),
     heading.title.font.size = px(22),
@@ -1879,19 +1893,16 @@ matching_summary |>
     column_labels.padding = px(10),
     data_row.padding = px(10),
     table.width = pct(100),
-    row.striping.include_table_body = TRUE
-  ) |>
+    row.striping.include_table_body = TRUE) |>
   tab_style(
     style = cell_text(color = "white", weight = "bold"),
-    locations = cells_column_labels()
-  )
+    locations = cells_column_labels())
 ```
-After classification and filtering, all four sports had a matching rate of over 90%, with tennis having the most events removed.
-
+After filtering, all four sports retained over 90% of markets, with tennis having the most events removed.
 
 <br>
 
-Favorites and underdogs can have substantially different probabilities within the classification. For example, a competitor with a 2% probability and one with 48% are both classified as underdogs. However, the former represents a heavy underdog, while the latter has closer probabilities against their opponent.
+Favorites and underdogs can have substantially different probabilities within the classification. For example, a competitor with a 2% probability and one with 48% are both classified as underdogs. However, one represents a heavy underdog, while the latter has closer probabilities against their opponent.
 
 To make a distinction, three confidence tiers were established:
 
@@ -1912,71 +1923,59 @@ The table summarizes the number of markets within each confidence tier across th
 #| code-fold: true
 #| code-summary: "Show Code"
 
-# How does market confidence differ across sports?
+#Q3: How does market confidence differ across sports?
 
-# Keep only matched favorite-underdog pairs
+#Keep only matched favorite underdog pairs
 paired_scored_prices <- fav_under_classification |>
   group_by(sport, event_ticker) |>
   filter(
     sum(market_type == "Favorite") == 1,
     sum(market_type == "Underdog") == 1,
-    n() == 2
-  ) |>
+    n() == 2) |>
   ungroup()
 
 
-# Classify event-level matchup confidence using the Favorite contract probability
+#Classify market confidence
 confidence_data <- paired_scored_prices |>
   mutate(
     confidence = case_when(
       probability > 0.40 & probability < 0.60 ~ "Competitive",
       probability >= 0.25 & probability <= 0.40 |
         probability >= 0.60 & probability <= 0.75 ~ "Moderate",
-      TRUE ~ "Uneven"
-    ),
+      TRUE ~ "Uneven"),
     confidence = factor(
       confidence,
-      levels = c("Competitive", "Moderate", "Uneven")
-    )
-  )
+      levels = c("Competitive", "Moderate", "Uneven")))
 
-# Calculate the distribution of confidence tiers by sport
+#Calculate the distribution of confidence tiers by sport
 classification_distribution <- confidence_data |>
   group_by(sport, confidence) |>
   summarize(
     total_observations = n(),
-    .groups = "drop"
-  ) |>
+    .groups = "drop") |>
   group_by(sport) |>
-  mutate(
-    percentage = total_observations / sum(total_observations)
-  ) |>
+  mutate(percentage = total_observations / sum(total_observations)) |>
   ungroup()
 
-# Create table
+#Create and format table
 classification_distribution |>
   gt(groupname_col = "sport") |>
   cols_label(
     confidence = "Confidence Tier",
     total_observations = "Total Markets",
-    percentage = "Distribution Percentage"
-  ) |>
+    percentage = "Distribution Percentage") |>
   cols_align(align = "center") |>
   fmt_number(
     columns = total_observations,
     decimals = 0,
-    use_seps = TRUE
-  ) |>
+    use_seps = TRUE) |>
   fmt_percent(
     columns = percentage,
-    decimals = 2
-  ) |>
+    decimals = 2) |>
   tab_header(
-    title = md("Market Confidence Distribution by Sport")
-  ) |>
+    title = md("Market Confidence Distribution by Sport")) |>
   tab_source_note(
-    source_note = "Data provided by Kalshi API and ESPN API Endpoints"
-  ) |>
+    source_note = "Data provided by Kalshi API and ESPN API Endpoints") |>
   tab_options(
     table.font.names = "Arial",
     table.font.size = px(14),
@@ -1994,50 +1993,61 @@ classification_distribution |>
     table.border.top.style = "none",
     table.border.bottom.style = "none",
     table.width = pct(100),
-    row.striping.include_table_body = TRUE
-  ) |>
+    row.striping.include_table_body = TRUE) |>
   tab_style(
     style = cell_text(color = "white", weight = "bold"),
-    locations = cells_column_labels()
-  ) |>
+    locations = cells_column_labels()) |>
   tab_style(
     style = cell_fill(color = "lightblue"),
-    locations = cells_row_groups()
-  )
-```
-The moderate confidence tier accounts for the largest number of markets, representing 44% to 50% of the markets. The NFL has the highest proportion of moderate markets despite having the least number of total markets.
+    locations = cells_row_groups())
 
-This distribution may partly reflect the broader probability ranges included in the moderate confidence tier.
+#Save data for later use when creating interactive dashboard
+dir.create(
+  "data/sports/dashboard",
+  recursive = TRUE,
+  showWarnings = FALSE)
+
+saveRDS(
+  paired_scored_prices,
+  "data/sports/dashboard/paired_scored_prices.rds")
+
+#Inline code for moderate confidence tier range
+moderate_range <- classification_distribution |>
+  filter(confidence == "Moderate") |>
+  summarize(
+    min_percentage = round(min(percentage) * 100),
+    max_percentage = round(max(percentage) * 100))
+```
+The moderate confidence tier accounts for the largest portion of markets, representing `r moderate_range$min_percentage`% to `r moderate_range$max_percentage`%. The NFL has the highest proportion of moderate markets despite having the fewest total markets.
+
+This distribution may reflect the broader probability ranges included in the moderate confidence tier.
 
 <br>
 
-Kalshi lists each participant as a separate contract. Although the contracts correspond to the opposition within the same sporting event, they are both traded independently. As a result, the implied probability do not necessarily add up to exactly 100%.
+Kalshi lists each participant as a separate, independently traded contract. As a result, the implied probability may not always add up to exactly 100%.
 
-The table displays examines the combined probabilities of both participants for each event.
 ```{r}
 #| code-fold: true
 #| code-summary: "Show Code"
 
-#Do the two participant probabilities consistently add up to 100%?
+#Q4: Do the two participant probabilities consistently add up to 100%?
 
-# Calculate combined YES probabilities for each sporting event
+#Calculate combined probabilities for each sporting event
 combined_probabilities <- paired_scored_prices |>
   select(sport, event_ticker, market_type, probability) |>
   pivot_wider(
   id_cols = c(sport, event_ticker),
   names_from = market_type,
-  values_from = probability
-) |>
+  values_from = probability) |>
   mutate(
     combined_probability = Favorite + Underdog,
     probability_difference = combined_probability - 1,
     probability_relationship = case_when(
       combined_probability < 1 ~ "Below 100%",
       combined_probability > 1 ~ "Above 100%",
-      TRUE ~ "Exactly 100%"
-    )
-  )
+      TRUE ~ "Exactly 100%"))
 
+#Calculate five number summary
 combined_probability_summary <- combined_probabilities |>
   group_by(sport) |>
   summarize(
@@ -2047,9 +2057,9 @@ combined_probability_summary <- combined_probabilities |>
     sd_combined_probability = sd(combined_probability),
     min_combined_probability = min(combined_probability),
     max_combined_probability = max(combined_probability),
-    .groups = "drop"
-  )
+    .groups = "drop")
 
+#Create and format table
 combined_probability_summary |>
   gt() |>
   cols_label(
@@ -2059,30 +2069,24 @@ combined_probability_summary |>
     median_combined_probability = "Median Combined Probability",
     sd_combined_probability = "Standard Deviation",
     min_combined_probability = "Minimum",
-    max_combined_probability = "Maximum"
-  ) |>
+    max_combined_probability = "Maximum") |>
   fmt_number(
     columns = total_events,
     decimals = 0,
-    use_seps = TRUE
-  ) |>
+    use_seps = TRUE) |>
   fmt_percent(
     columns = c(
       avg_combined_probability,
       median_combined_probability,
       sd_combined_probability,
       min_combined_probability,
-      max_combined_probability
-    ),
-    decimals = 2
-  ) |>
+      max_combined_probability),
+    decimals = 2) |>
   cols_align(align = "center") |>
   tab_header(
-    title = "Combined Contract Probabilities by Sport"
-  ) |>
+    title = "Combined Contract Probabilities by Sport") |>
   tab_source_note(
-    source_note = "Data provided by Kalshi API and ESPN API Endpoints"
-  ) |>
+    source_note = "Data provided by Kalshi API and ESPN API Endpoints") |>
   tab_options(
     table.font.size = px(16),
     heading.title.font.size = px(22),
@@ -2092,22 +2096,18 @@ combined_probability_summary |>
     column_labels.padding = px(10),
     data_row.padding = px(10),
     table.width = pct(100),
-    row.striping.include_table_body = TRUE
-  ) |>
+    row.striping.include_table_body = TRUE) |>
   tab_style(
     style = cell_text(color = "white", weight = "bold"),
-    locations = cells_column_labels()
-  )
+    locations = cells_column_labels())
 ```
-The results indicate that the average combined probability across all four sports is slightly above 100%, hovering around the 101%. Additionally, all four sports have a median of 101%, suggesting the typical combined probability is relatively close to 100%, but generally exceeds it slightly.
+The average combined probability and median across all four sports is 101%. This indicates that combined probabilities are close to 100%, but slightly exceeds it.
 
 The NFL and NBA have relatively narrow probability ranges. Their standard deviations of 0.64% and 0.62% indicate little variation.
 
-In comparison, Tennis and UFC exhibit greater variation. Tennis and UFC have the two widest probability ranges. Their higher standard deviations indicate greater dispersion.
+In comparison, Tennis and UFC exhibit greater variation and wider probability ranges.
 
-Overall, the contracts generally have a combined probability close to 100% with tennis and UFC displaying more outliers.
-
-The box plot provides a better visualization of the distribution and highlights the outliers in combined event probabilities.
+The box plot visualizes the distribution of combined event probabilities and highlights any outliers.
 ```{r}
 #| code-fold: true
 #| code-summary: "Show Code"
@@ -2115,68 +2115,59 @@ The box plot provides a better visualization of the distribution and highlights 
 #| fig-height: 8
 #| out-width: 100%
 
-#Create a box plot to visualize the outliers
+#Create box plot to visualize the outliers
 ggplot(
   combined_probabilities,
   aes(
     x = sport,
     y = combined_probability,
-    fill = sport
-  )
-) +
+    fill = sport)) +
   geom_boxplot(
     alpha = 0.8,
-    outlier.alpha = 0.3
-  ) +
+    outlier.alpha = 0.3) +
   geom_hline(
     yintercept = 1,
     linetype = "dashed",
     color = "gray40",
-    linewidth = 1
-  ) +
+    linewidth = 1) +
   scale_y_continuous(
-    labels = scales::label_percent()
-  ) +
+    labels = scales::label_percent()) +
   labs(
     title = "Combined Contract Probabilities by Sport",
     x = "Sport",
-    y = "Combined Probability"
-  ) +
+    y = "Combined Probability") +
   theme_minimal() +
   theme(
     plot.title = element_text(size = 18, face = "bold"),
     axis.title = element_text(size = 12),
     axis.text = element_text(size = 10),
     legend.position = "none",
-    panel.grid.minor = element_blank()
-  )
+    panel.grid.minor = element_blank())
 ```
-The NBA and NFL have very few outliers, with most observations concentrated near 100%.
+The NBA and NFL are concentrated near 100% with very few outliers.
 
-Tennis and UFC exhibit greater variation, with outliers extending farther above and below 100%. UFC has several outliers further above 100%, but the majority remain close to the reference line. Tennis contains a larger amount of outliers, including observations substantially above and below 100%. In particular, some combined probabilities exceed 110%, with the most extreme observation reaching 130%.
+Tennis and UFC exhibit greater variation, with outliers extending farther above and below 100%. UFC has several outliers above 100%, but the majority remain close to the reference line. Tennis contains more outliers, including observations substantially above and below 100%. The most extreme observation reaches 130%.
 
 <br>
 
-In sports, some matchups can have very competitive participants while others have heavy favorites. Identifying the probability helps indicate the spread of the competition in a matchup.
+In sports, matchups can have very competitive participants while others have heavy favorites. Identifying the probability gap indicates the difference between each favorite and underdog.
 ```{r}
 #| code-fold: true
 #| code-summary: "Show Code"
 
-# How large is the probability difference between favorites and underdogs across sports?
+#Q5: How large is the probability difference between favorites and underdogs across sports?
 
-# Calculate the probability gap for each sporting event
+#Calculate probability gap for each sporting event
 probability_gaps <- paired_scored_prices |>
   select(sport, event_ticker, market_type, probability) |>
   pivot_wider(
     id_cols = c(sport, event_ticker),
     names_from = market_type,
-    values_from = probability
-  ) |>
+    values_from = probability) |>
   mutate(
-    probability_gap = Favorite - Underdog
-  )
+    probability_gap = Favorite - Underdog)
 
-# Summarize probability gaps by sport
+#Summarize probability gaps by sport
 probability_gap_summary <- probability_gaps |>
   group_by(sport) |>
   summarize(
@@ -2187,10 +2178,9 @@ probability_gap_summary <- probability_gaps |>
     q3 = quantile(probability_gap, 0.75),
     iqr = IQR(probability_gap),
     sd_gap = sd(probability_gap),
-    .groups = "drop"
-  )
+    .groups = "drop")
 
-# Create summary table
+#Create and foramt table
 probability_gap_summary |>
   gt() |>
   cols_label(
@@ -2201,24 +2191,17 @@ probability_gap_summary |>
     q1 = "25th Percentile",
     q3 = "75th Percentile",
     iqr = "Interquartile Range",
-    sd_gap = "Standard Deviation"
-  ) |>
+    sd_gap = "Standard Deviation") |>
   fmt_number(
     columns = total_events,
     decimals = 0,
-    use_seps = TRUE
-  ) |>
+    use_seps = TRUE) |>
   fmt_percent(
     columns = c(avg_gap, median_gap, q1, q3, iqr, sd_gap),
-    decimals = 2
-  ) |>
+    decimals = 2) |>
   cols_align(align = "center") |>
-  tab_header(
-    title = "Favorite-Underdog Probability Gaps by Sport"
-  ) |>
-  tab_source_note(
-    source_note = "Data provided by Kalshi API and ESPN API Endpoints"
-  ) |>
+  tab_header(title = "Favorite-Underdog Probability Gaps by Sport") |>
+  tab_source_note(source_note = "Data provided by Kalshi API and ESPN API Endpoints") |>
   tab_options(
     table.font.size = px(16),
     heading.title.font.size = px(22),
@@ -2228,16 +2211,14 @@ probability_gap_summary |>
     column_labels.padding = px(10),
     data_row.padding = px(10),
     table.width = pct(100),
-    row.striping.include_table_body = TRUE
-  ) |>
+    row.striping.include_table_body = TRUE) |>
   tab_style(
     style = cell_text(color = "white", weight = "bold"),
-    locations = cells_column_labels()
-  )
+    locations = cells_column_labels())
 ```
-The NBA, Tennis, and UFC have relatively similar average probably gaps. In comparison, the NFL has a smaller average gap of 32.5%, suggesting its matchups tend to have more closely aligned probabilities between favorites and underdogs.
+The NBA, Tennis, and UFC have relatively similar average probably gaps. In comparison, the NFL has a smaller average and median gap, suggesting that matchups are generally more closely aligned probabilities between favorites and underdogs.
 
-A box plot is created to better visualize the five number summary.
+The box plot visualizes the five number summary.
 ```{r}
 #| code-fold: true
 #| code-summary: "Show Code"
@@ -2245,38 +2226,31 @@ A box plot is created to better visualize the five number summary.
 #| fig-height: 8
 #| out-width: 100%
 
+#Create and format box plot visualization
 ggplot(
   probability_gaps,
   aes(
     x = sport,
     y = probability_gap,
-    fill = sport
-  )
-) +
+    fill = sport)) +
   geom_boxplot(
     alpha = 0.8,
-    outlier.alpha = 0.3
-  ) +
+    outlier.alpha = 0.3) +
   scale_y_continuous(
-    labels = scales::label_percent()
-  ) +
+    labels = scales::label_percent()) +
   labs(
     title = "Favorite-Underdog Probability Gaps by Sport",
     x = "Sport",
-    y = "Probability Gap (Percentage Points)"
-  ) +
+    y = "Probability Gap (Percentage Points)") +
   theme_minimal() +
   theme(
     plot.title = element_text(size = 18, face = "bold"),
     axis.title = element_text(size = 12),
     axis.text = element_text(size = 10),
     legend.position = "none",
-    panel.grid.minor = element_blank()
-  )
+    panel.grid.minor = element_blank())
 ```
-This visualization shows that although the NBA has a similar average probability gap to Tennis and UFC, the distribution is more spread. This suggests that NBA games exhibit greater variation in the differences between favorites and underdogs.
-
-The NFL has a smaller median and average probability gap, indicating matchups generally have more closely aligned probabilities.
+Although the NBA has a similar average probability gap to Tennis and UFC, its distribution is more spread out. This suggests greater variation in the differences between favorites and underdogs across NBA games.
 
 <br>
 
@@ -2284,15 +2258,15 @@ The NFL has a smaller median and average probability gap, indicating matchups ge
 
 #### How does accuracy differ between favorites and underdogs?
 
-The first measurement used to compare prediction accuracy was Brier Score, which evaluates the difference between predicted probabilities and actual outcomes. Brier Score ranges from 0 to 1, with lower scores indicates better prediction accuracy.
+The first measurement of prediction accuracy was Brier Score, which evaluates the difference between predicted probabilities and actual outcomes. Scores range from 0 to 1, with lower scores indicating better accuracy.
 
-Additionally, the average predicted win rate was compared with the actual win rate to evaluate how closely the market aligned with actual outcomes.
+Average predicted win rates were compared with actual win rates to evaluate how closely market predictions aligned with actual outcomes.
 
 ```{r}
 #| code-fold: true
 #| code-summary: "Show Code"
 
-# Keep only matched Favorite-Underdog pairs
+#Keep only matched Favorite-Underdog pairs
 results <- paired_scored_prices |>
   mutate(brier_score = (probability - outcome)^2) |>
   group_by(market_type) |>
@@ -2301,9 +2275,9 @@ results <- paired_scored_prices |>
     avg_probability = mean(probability),
     actual_win_rate = mean(outcome),
     brier_score = mean(brier_score),
-    .groups = "drop"
-  )
+    .groups = "drop")
 
+#Create and format table
 results |>
   gt() |>
   cols_label(
@@ -2311,26 +2285,20 @@ results |>
     markets = "Total Number of Markets",
     avg_probability = "Predicted Win Rate",
     actual_win_rate = "Actual Win Rate",
-    brier_score = "Brier Score"
-  ) |>
+    brier_score = "Brier Score") |>
   cols_align(align = "center") |>
   fmt_number(
     columns = markets,
     decimals = 0,
-    use_seps = TRUE
-  ) |>
+    use_seps = TRUE) |>
   fmt_number(
     columns = brier_score,
-    decimals = 4
-  ) |>
+    decimals = 4) |>
   fmt_percent(
     columns = c(avg_probability, actual_win_rate),
-    decimals = 2
-  ) |>
+    decimals = 2) |>
   tab_header(title = "Prediction Accuracy by Market Type") |>
-  tab_source_note(
-    source_note = "Data provided by Kalshi API and ESPN API Endpoints"
-  ) |>
+  tab_source_note(source_note = "Data provided by Kalshi API and ESPN API Endpoints") |>
   tab_options(
     table.font.size = px(16),
     heading.title.font.size = px(22),
@@ -2340,24 +2308,19 @@ results |>
     column_labels.padding = px(10),
     data_row.padding = px(10),
     table.width = pct(100),
-    row.striping.include_table_body = TRUE
-  ) |>
+    row.striping.include_table_body = TRUE) |>
   tab_style(
     style = cell_text(color = "white", weight = "bold"),
-    locations = cells_column_labels()
-  )
+    locations = cells_column_labels())
 ```
-The Brier Scores indicate that the prediction markets have nearly identical predictive performance for favorites and underdogs. This suggests that the prediction markets do not predict one group better than the other.
 
-Additionally, the average predicted win rates are closely aligned with the actual win rate for both groups.
-
-Overall, Kalshi's implied prediction probability were extremely accurate for both underdogs and favorites approximately one hour before event start.
+Favorites and underdogs had nearly identical Brier Scores and their average predicted win rates were closely aligned with actual outcomes. This suggests that Kalshi had similar predictive accuracy for both groups approximately one hour before event start.
 
 <br>
 
-The next measurement to evaluate prediction accuracy is calibration. Calibration measures whether predicted probabilities reflect actual win frequencies. For example, events assigned a 70% probability of winning should result in a win approximately 70% of the time across all events.
+The next measure was calibration, which evaluates whether predicted probabilities reflect actual win frequencies. For example, events assigned a 70% probability of winning should win approximately 70% of the time.
 
-In, the visualization the dashed line represents perfect calibration. Points closer to the dashed line indicate that the predicted probabilities were close to the actual outcomes.
+The dashed line represents perfect calibration. Points closer to that line indicate stronger alignment between predicted probabilities and actual outcomes.
 ```{r}
 #| code-fold: true
 #| code-summary: "Show Code"
@@ -2365,32 +2328,29 @@ In, the visualization the dashed line represents perfect calibration. Points clo
 #| fig-height: 8
 #| out-width: 100%
 
-# Create probability bins for matched Favorite and Underdog markets
+#Create probability bins for matched Favorite and Underdog markets
 calibration_results <- paired_scored_prices |>
   mutate(
     probability_bin = cut(
       probability,
       breaks = seq(0, 1, by = 0.05),
-      include.lowest = TRUE
-    )
-  ) |>
+      include.lowest = TRUE)) |>
   group_by(market_type, probability_bin) |>
   summarize(
     markets = n(),
     avg_probability = mean(probability),
     actual_win_rate = mean(outcome),
     calibration_gap = actual_win_rate - avg_probability,
-    .groups = "drop"
-  ) |>
+    .groups = "drop") |>
   arrange(market_type, avg_probability)
 
+#Create interactive tooltip
 calibration_results_plot <- calibration_results |>
   mutate(tooltip = glue(
     "Predicted Win Rate: {scales::percent(avg_probability, accuracy = 0.2)}
     Actual Win Rate: {scales::percent(actual_win_rate, accuracy = 2)}
     Calibration Gap: {scales::percent(calibration_gap, accuracy = 0.2)}
-    Total Markets: {markets}"
-  ))
+    Total Markets: {markets}"))
 
 
 #Create and format calibration graph
@@ -2429,7 +2389,7 @@ ggplot(
   ylab("Actual Win Rate") +
   ggtitle("Prediction Market Calibration: Favorites vs. Underdogs") +
   labs(
-    caption = "Data provided by Kalshi and ESPN") +
+    caption = "Data provided by Kalshi API and ESPN API Endpoints") +
   theme_minimal() +
   theme(
     plot.title = element_text(size = 22),
@@ -2451,11 +2411,12 @@ girafe(
   options = list(
     opts_hover(css = "stroke:#222222;stroke-width:1.8px;opacity:1;")))
 ```
-Both the favorites and underdogs generally follow the perfect calibration line closely. Although there are some deviations, the differences are relatively small, with the largest deviations reaching approximately a 3 percentage points.
+Both favorites and underdogs generally follow the perfect calibration line closely. The largest deviation reached a three percentage point difference.
 
 <br>
 
-To further inspect calibration, individual markets were categorized into the three previously defined confidence tiers: Competitive, Moderate, and Uneven. Each favorite and underdog was classified independently depending on its implied probability.
+To further inspect calibration, individual markets were categorized into the three previously defined confidence tiers. Favorites and underdogs were classified independently based on their implied probability.
+
 ```{r}
 #| code-fold: true
 #| code-summary: "Show Code"
@@ -2463,28 +2424,23 @@ To further inspect calibration, individual markets were categorized into the thr
 #| fig-height: 8
 #| out-width: 100%
 
-# How well calibrated are favorite and underdog contracts within each of their respective probability ranges?
+#How well calibrated are favorite and underdog contracts within each of their respective probability ranges?
 
-# Create event-level confidence tiers using Favorite probability
-# Create confidence tiers for favorite and underdog markets
+# Create confidence tiers for favorites and underdogs
 confidence_data <- paired_scored_prices |>
   mutate(
     confidence = case_when(
       abs(probability - 0.50) < 0.10 ~ "Competitive",
       abs(probability - 0.50) <= 0.25 ~ "Moderate",
-      TRUE ~ "Uneven"
-    ),
+      TRUE ~ "Uneven"),
     confidence = factor(
       confidence,
       levels = c(
         "Competitive",
         "Moderate",
-        "Uneven"
-      )
-    )
-  )
+        "Uneven")))
 
-# Calculate calibration by market type and confidence tier
+#Calculate calibration by market type and confidence tier
 confidence_calibration <- confidence_data |>
   mutate(
     probability_bin = cut(
@@ -2500,7 +2456,7 @@ confidence_calibration <- confidence_data |>
     .groups = "drop") |>
   arrange(market_type, confidence, avg_probability)
 
-
+#Create interactive tooltip
 confidence_calibration_plot <- confidence_calibration |>
   mutate(
     tooltip = glue::glue(
@@ -2509,7 +2465,7 @@ confidence_calibration_plot <- confidence_calibration |>
       Calibration Gap: {scales::percent(calibration_gap, accuracy = 0.2)}
       Total Markets: {markets}"))
 
-# Create and format interactive confidence calibration graph
+#Create and format interactive confidence calibration graph
 ggplot(
   confidence_calibration_plot,
   aes(
@@ -2546,8 +2502,7 @@ ggplot(
   xlab("Average Predicted Probability") +
   ylab("Actual Win Rate") +
   ggtitle("Prediction Market Calibration by Confidence Tier") +
-  labs(
-    caption = "Data provided by Kalshi and ESPN") +
+  labs(caption = "Data provided by Kalshi API and ESPN API Endpoints") +
   facet_wrap(
     ~ confidence,
     nrow = 1,
@@ -2576,6 +2531,7 @@ ggplot(
       color = "gray90",
       linewidth = 0.5)) -> G_confidence_calibration
 
+#Adjust graph dimensions and hover settings
 girafe(
   ggobj = G_confidence_calibration,
   width_svg = 12,
@@ -2584,11 +2540,11 @@ girafe(
     opts_hover(
       css = "stroke:#222222;stroke-width:1.8px;opacity:1;")))
 ```
-The largest deviation occurred within the Competitive confidence tier, where underdogs had an actual win rate approximately 4% higher than their predicted probability. This suggests that Kalshi slightly underestimated underdog outcomes within this probability range.
+The largest deviation occurred within the Competitive tier. Underdogs had an actual win rate approximately four percentage points higher than predicted, suggesting that Kalshi slightly underestimated underdog outcomes within this probability range.
 
 <br>
 
-As previously mentioned, Tennis accounts for the majority of the overall markets, and may disproportionately impact the calibration results containing all four sports. To investigate this, calibration plots were created for favorites and underdogs within each sport.
+As previously mentioned, Tennis accounts for most of the markets and may impact the calibration results containing all four sports. To investigate this, separate calibration plots were created for favorites and underdogs within each sport.
 ```{r}
 #| code-fold: true
 #| code-summary: "Show Code"
@@ -2596,38 +2552,32 @@ As previously mentioned, Tennis accounts for the majority of the overall markets
 #| fig-height: 8
 #| out-width: 100%
 
-# Create probability bins for each sport and market type
+#Create probability bins for each sport and market type
 sport_calibration <- paired_scored_prices |>
   mutate(
     probability_bin = cut(
       probability,
       breaks = seq(0, 1, by = 0.05),
-      include.lowest = TRUE
-    )
-  ) |>
+      include.lowest = TRUE)) |>
   group_by(sport, market_type, probability_bin) |>
   summarize(
     markets = n(),
     avg_probability = mean(probability, na.rm = TRUE),
     actual_win_rate = mean(outcome, na.rm = TRUE),
     calibration_gap = actual_win_rate - avg_probability,
-    .groups = "drop"
-  ) |>
+    .groups = "drop") |>
   arrange(sport, market_type, avg_probability)
 
-
+#Create interactive tooltip
 sport_calibration_plot <- sport_calibration |>
   mutate(
     tooltip = glue::glue(
     "Predicted Win Rate: {scales::percent(avg_probability, accuracy = 0.1)}
     Actual Win Rate: {scales::percent(actual_win_rate, accuracy = 0.1)}
     Calibration Gap: {scales::percent(calibration_gap, accuracy = 0.1)}
-    Total Markets: {markets}"
-    )
-  )
+    Total Markets: {markets}"))
 
-
-# Create interactive calibration plot for each sport
+#Create interactive calibration plot for each sport
 plot_sport_calibration <- function(selected_sport) {
 
   G_sport_calibration <- ggplot(
@@ -2637,68 +2587,42 @@ plot_sport_calibration <- function(selected_sport) {
       x = avg_probability,
       y = actual_win_rate,
       color = market_type,
-      group = market_type
-    )
-  ) +
-
-    # Perfect calibration reference line
+      group = market_type)) +
     geom_abline_interactive(
       aes(tooltip = "Perfect Calibration Line"),
       intercept = 0,
       slope = 1,
       linetype = "dashed",
-      color = "gray50"
-    ) +
-
+      color = "gray50") +
     geom_line_interactive(
-      linewidth = 1.2
-    ) +
-
+      linewidth = 1.2) +
     geom_point_interactive(
       aes(tooltip = tooltip),
       size = 2.5,
-      alpha = 0.8
-    ) +
-
+      alpha = 0.8) +
     scale_y_continuous(
       labels = scales::label_percent(),
       breaks = seq(0, 1, by = 0.25),
-      limits = c(0, 1)
-    ) +
-
+      limits = c(0, 1)) +
     scale_x_continuous(
       labels = scales::label_percent(),
       breaks = seq(0, 1, by = 0.25),
-      limits = c(0, 1)
-    ) +
-
+      limits = c(0, 1)) +
     scale_color_manual(
       name = "Market Type",
       values = c(
         "Favorite" = "#1F5B7C",
-        "Underdog" = "#E15865"
-      )
-    ) +
-
+        "Underdog" = "#E15865")) +
     xlab("Average Predicted Probability") +
     ylab("Actual Win Rate") +
-
-    ggtitle(
-      paste("Prediction Market Calibration:", selected_sport)
-    ) +
-
-    labs(
-      caption = "Data provided by Kalshi and ESPN"
-    ) +
-
+    ggtitle(paste("Prediction Market Calibration:", selected_sport)) +
+    labs(caption = "Data provided by Kalshi and ESPN") +
     theme_minimal() +
-
     theme(
       plot.title = element_text(
         size = 20,
         hjust = 0.5,
-        face = "bold"
-      ),
+        face = "bold"),
       axis.title = element_text(size = 13),
       axis.text = element_text(size = 11),
       plot.caption = element_text(size = 10),
@@ -2709,240 +2633,167 @@ plot_sport_calibration <- function(selected_sport) {
       panel.grid.minor = element_blank(),
       panel.grid.major = element_line(
         color = "gray90",
-        linewidth = 0.5
-      )
-    )
+        linewidth = 0.5))
 
-  # Render interactive graph
   girafe(
     ggobj = G_sport_calibration,
     width_svg = 12,
     height_svg = 8,
     options = list(
       opts_hover(
-        css = "stroke:#222222;stroke-width:1.8px;opacity:1;"
-      )
-    )
-  )
+        css = "stroke:#222222;stroke-width:1.8px;opacity:1;")))
 }
 
 
-# Generate individual sport charts
+#Generate individual sport charts
 plot_sport_calibration("NBA")
-```
-After separating the data by sport, the NBA calibration results reveal significant deviations from the perfect calibration line than those observed in the combined calibration across all four sports.
 
-The largest deviation occurred when the favorites had a predicted win rate of 53.5% but the actual win rate was only 43%. This represents a difference of 10.4 percentage points, indicating the market was overly optimistic within this probability range.
+#Inline code for largest deviation in NBA calibration
+nba_deviation <- sport_calibration |>
+  filter(sport == "NBA") |>
+  mutate(
+    gap = abs(calibration_gap)) |>
+  slice_max(gap, n = 1, with_ties = FALSE)
+```
+The NBA calibration results reveal significant deviations that were not apparent in the combined calibration with all four sports.
+
+The largest deviation occurred among favorites, with a predicted win rate of `r round(nba_deviation$avg_probability * 100, 1)`% but an actual win rate of `r round(nba_deviation$actual_win_rate * 100, 1)`%. This `r round(abs(nba_deviation$calibration_gap) * 100, 1)` percentage point difference indicates that the market was overly optimistic within this probability range.
 
 <br>
 
-The next calibration plot features the favorites and underdogs for NFL games.
+The next calibration plot examines favorites and underdogs in NFL games.
 ```{r}
 #| code-fold: true
 #| code-summary: "Show Code"
 plot_sport_calibration("NFL")
-```
-This plot shows even greater variation in the market predictions, with many points deviating from the perfect calibration line. Several probability ranges exhibit differences of 5 percentage point of more.
 
-The largest deviation occurred among the favorites, which had a predicted win rate of 67.9%, but had an actual win rate of 56.3%. The 11.6 percentage point difference indicates that the market significantly overestimated the favorites.
+#Inline code for largest deviation in NFL calibration
+nfl_deviation <- sport_calibration |>
+  filter(sport == "NFL") |>
+  mutate(
+    gap = abs(calibration_gap)) |>
+  slice_max(gap, n = 1, with_ties = FALSE)
+```
+The NFL exhibited even greater variation, with several probability ranges deviating from perfect calibration by at least five percentage points.
+
+The largest deviation occurred among favorites, with a predicted win rate of `r round(nfl_deviation$avg_probability * 100, 1)`% but an actual win rate of `r round(nfl_deviation$actual_win_rate * 100, 1)`%. The `r round(abs(nfl_deviation$calibration_gap) * 100, 1)` percentage point difference indicates that the market significantly overestimated favorites.
 
 <br>
 
-The next calibration plot features favorites and underdogs for tennis matches.
+The next calibration plot features favorites and underdogs in Tennis matches.
 ```{r}
 #| code-fold: true
 #| code-summary: "Show Code"
 plot_sport_calibration("Tennis")
-```
-The favorites and underdogs follow the perfect calibration line very closely. This indicates strong alignment between predictions and actual outcomes, with the largest deviation at approximately 3 percentage points.
 
-Since tennis represents a majority of the total markets, its strong calibration may have substantial impact on the overall calibration across all four sports. Therefore, the combined calibration plot may mask larger deviations observed in the other three sports.
+#Inline code for largest deviation in tennis calibration
+tennis_deviation <- sport_calibration |>
+  filter(sport == "Tennis") |>
+  mutate(
+    gap = abs(calibration_gap)) |>
+  slice_max(gap, n = 1, with_ties = FALSE)
+```
+Both groups follow the perfect calibration line very closely, with the largest deviation at `r round(abs(tennis_deviation$calibration_gap) * 100, 1)` percentage points.
+
+Since tennis represents most of the markets, its strong calibration may substantially impact the combined calibration results. Therefore, the combined calibration plot may mask larger deviations in other sports.
 
 <br>
 
-The final calibration plot examines favorites and underdogs for UFC fights.
+The final calibration plot examines favorites and underdogs in UFC fights.
 ```{r}
 #| code-fold: true
 #| code-summary: "Show Code"
 plot_sport_calibration("UFC")
-```
-The largest deviation occurred among favorites with a shocking 46 percentage point difference. In this case, the favorites had a predicted win rate of 96%, but had an actual win rate of 50%.
 
-However, it is important to note that the probability bin only contained two markets. As a result, a single incorrect prediction was enough to produce the large deviation. The small sample size makes it difficult to draw meaningful conclusions for this probability range.
+#Inline code for largest deviation in UFC calibration
+ufc_deviation <- sport_calibration |>
+  filter(sport == "UFC") |>
+  mutate(
+    gap = abs(calibration_gap)) |>
+  slice_max(gap, n = 1, with_ties = FALSE)
+```
+The largest deviation occurred among favorites, with a shocking `r round(abs(ufc_deviation$calibration_gap) * 100, 1)` percentage point difference. In this case, the favorites had a predicted win rate of `r round(ufc_deviation$avg_probability * 100, 1)`%, but an actual win rate of `r round(ufc_deviation$actual_win_rate * 100, 1)`%.
+
+However, it is important to note that the probability bin only contained two markets. A single incorrect prediction was enough to produce the large deviation, making it difficult to draw meaningful conclusions from this range.
 
 <br>
 
+## Interactive Calibration Dashboard
 
+The interactive dashboard allows users to filter by sport, market type, and confidence tier to explore the resulting calibration plot.
 
-```{r}
-#| code-fold: true
-#| code-summary: "Show Code"
-
-library(shiny)
-library(ggplot2)
-library(ggiraph)
-library(dplyr)
-
-ui <- fluidPage(
-  titlePanel("Sports Prediction Market Calibration"),
-
-  sidebarLayout(
-    sidebarPanel(
-      selectInput(
-        "sport",
-        "Select Sport",
-        choices = c("All", sort(unique(paired_scored_prices$sport)))
-      ),
-
-      selectInput(
-        "market_type",
-        "Contract Type",
-        choices = c("Both", "Favorite", "Underdog")
-      ),
-
-      selectInput(
-        "confidence",
-        "Confidence Tier",
-        choices = c("All", "Competitive", "Moderate", "Uneven")
-      )
-    ),
-
-    mainPanel(
-      girafeOutput("calibration_plot"),
-      tableOutput("summary_table")
-    )
-  )
-)
-
-server <- function(input, output) {
-
-  filtered_data <- reactive({
-    data <- paired_scored_prices |>
-      mutate(
-        confidence = case_when(
-          probability > 0.40 & probability < 0.60 ~ "Competitive",
-          probability >= 0.25 & probability <= 0.40 |
-            probability >= 0.60 & probability <= 0.75 ~ "Moderate",
-          TRUE ~ "Uneven"
-        )
-      )
-
-    if (input$sport != "All") {
-      data <- data |> filter(sport == input$sport)
-    }
-
-    if (input$market_type != "Both") {
-      data <- data |> filter(market_type == input$market_type)
-    }
-
-    if (input$confidence != "All") {
-      data <- data |> filter(confidence == input$confidence)
-    }
-
-    data
-  })
-
-  calibration_data <- reactive({
-    filtered_data() |>
-      mutate(
-        probability_bin = cut(
-          probability,
-          breaks = seq(0, 1, by = 0.05),
-          include.lowest = TRUE
-        )
-      ) |>
-      group_by(market_type, probability_bin) |>
-      summarize(
-        markets = n(),
-        avg_probability = mean(probability),
-        actual_win_rate = mean(outcome),
-        .groups = "drop"
-      )
-  })
-
-  output$calibration_plot <- renderGirafe({
-    p <- ggplot(
-      calibration_data(),
-      aes(
-        x = avg_probability,
-        y = actual_win_rate,
-        color = market_type,
-        tooltip = paste0(
-          "Predicted: ", scales::percent(avg_probability),
-          "\nActual: ", scales::percent(actual_win_rate),
-          "\nMarkets: ", markets
-        )
-      )
-    ) +
-      geom_abline(
-        intercept = 0, slope = 1,
-        linetype = "dashed", color = "gray50"
-      ) +
-      geom_point_interactive(size = 3) +
-      geom_line_interactive(
-        aes(group = market_type),
-        linewidth = 1
-      ) +
-      scale_color_manual(
-        values = c(
-          "Favorite" = "#1F5B7C",
-          "Underdog" = "#E15865"
-        )
-      ) +
-      scale_x_continuous(
-        labels = scales::label_percent(),
-        limits = c(0, 1)
-      ) +
-      scale_y_continuous(
-        labels = scales::label_percent(),
-        limits = c(0, 1)
-      ) +
-      labs(
-        title = "Prediction Market Calibration",
-        x = "Average Predicted Probability",
-        y = "Actual Win Rate",
-        color = "Contract Type"
-      ) +
-      theme_minimal()
-
-    girafe(ggobj = p)
-  })
-
-}
-
-shinyApp(ui, server)
-```
-
-<br>
+::: {.column-page}
+<iframe
+  src="https://lydiameiii.shinyapps.io/sta9750-2026-fall/"
+  width="100%"
+  height="665"
+  style="display: block; border: none; margin: 0;">
+</iframe>
+:::
 
 ## Limitations
 
-Although the analysis displays meaningful results, there are some potential limitations:
+Although the analysis displays meaningful results, several limitations should be considered:
 
 1. Uneven Sport Sample Sizes
 
-Tennis accounts for approximately `r 16500 / 22470 * 100`% of the market contracts in the dataset. Therefore, the aggregated results are influenced by the tennis markets.
+Tennis accounts for approximately `r tennis_market_percentage`% of all contracts. Therefore, aggregated results are disproportionately influenced by tennis markets.
 
 
 2. Small Sample Sizes Within Certain Probability Ranges
 
-As seen in the UFC calibration plot, a large deviation occurred but contained very few observations. Since some probability ranges contain small sample sizes, it is important to interpret the results with caution.
+As seen in the UFC calibration plot, some probability ranges contain very few observations. Large deviations in these ranges should be interpreted with caution.
 
 
 3. Implied Market Probabilities
 
-Kalshi prices were interpreted as the implied market probabilities, but are considered independent contracts that can be impacted by trading volume and participant behavior. Therefore, the market prices do not represent true probabilities for the events.
+Kalshi prices are interpreted as implied probabilities, but independently traded contracts can be impacted by trading volume and participant behavior. Therefore, market prices may not represent the true probabilities for events.
 
 <br>
 
 ## Conclusion
-This analysis evaluated the reliability of sports prediction markets by examining the prediction accuracy of favorites and underdogs using Kalshi market prices one hour before event start time.
+This analysis evaluated the reliability of sports prediction markets by comparing favorites and underdogs using Kalshi market prices approximately one hour before event start.
 
-The findings suggest that prediction markets were well calibrated for both favorites and underdogs with nearly identical Brier Scores. However, predictive performance varied across confidence tiers and by sports. Tennis demonstrated very strong calibration, while the NBA and NFL contained larger deviations. UFC exhibited the most substantial deviations, but some probability ranges contained very small sample sizes.
+The findings indicate that favorites and underdogs had nearly identical Brier Scores and strong overall calibration. However, predictive performance varied across confidence tiers and sports. Tennis demonstrated very strong calibration, while the NBA and NFL had larger deviations. UFC exhibited the most substantial deviation, but some probability ranges contained very small sample sizes.
 
-These findings contribute to the overarching research question by showing that market reliability differs across probability levels, confidence tiers, and sports. Although favorites and underdogs demonstrated similar overall predictive performance, examining individual sports reveal differences less apparent in the combined results.
+These findings address the overarching research question by showing that market reliability differs across probability levels, confidence tiers, and sports. Although favorites and underdogs demonstrated similar overall predictive performance, examining confidence tiers and individual sports reveal differences less apparent in the combined results.
 
+<br>
 
+## Related Project Work
+This analysis was part of a group project examining the reliability of sports prediction markets across various game and market characteristics.
 
+Additional Context and Complementary Analayses:
 
+- [Group Summary](https://shanejasonviola.github.io/STA9750-2026-FALL/summary_report.html): Complete analysis of collective findings
+- [Shane Viola - Individual Analysis](https://shanejasonviola.github.io/STA9750-2026-FALL/individual_report.html): Examines prediction accuracy across different sports
+- [Mai Anh Tran - Individual Analysis](https://maianhtran666.github.io/STA9750-2026-FALL/individual_report.html): Examines prediction accuracy between team and individual-based sports
+- [Kimberly Jonas - Individual Analysis](https://kjonass9.github.io/STA9750-2026-FALL/individual_report.html): Examines the impact of prediction timing on accuracy
 
+<br>
+
+## References
+
+- Cotti, D. (2026). Prediction markets vs. sportsbooks: A comparison of NFL forecast accuracy [Senior thesis, Claremont McKenna College]. Scholarship @ Claremont. https://scholarship.claremont.edu/cmc_theses/4214
+
+- ESPN API: Free Sports Data for scores, Stats & News. (n.d.-a). https://site.api.espn.com/apis/site/v2/sports/mma/ufc/scoreboard
+
+- ESPN API: Free Sports Data for scores, Stats & News. (n.d.-b). https://site.api.espn.com/apis/site/v2/sports/tennis
+
+- ESPN API: Free Sports Data for scores, Stats & News. (n.d.-c). https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard
+
+- ESPN API: Free Sports Data for scores, Stats & News. (n.d.-d). https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard
+
+- Kagan, N., & Baiocchi, R. (2026). Calibration in Prediction Markets: Theory and Evidence. https://doi.org/10.2139/ssrn.7355520
+
+- Kain, K. J., & Logan, T. D. (2012). Are Sports Betting Markets Prediction Markets? Journal of Sports Economics, 15(1), 45–63. https://doi.org/10.1177/1527002512437744
+
+- Kalshi. (n.d.). API Documentation. https://docs.kalshi.com/welcome
+
+<br>
+
+::: {.callout-note title="AI Usage Statement" collapse="true"}
+
+ChatGPT was used to help write and debug some of the code in this project. Generative AI was not used on any of the non-code text.
+
+:::
