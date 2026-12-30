@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.10.18">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="author" content="Shane Jason Viola">
+<meta name="author" content="Mai Anh Tran">
+<meta name="author" content="Kimberly Jonas">
+<meta name="author" content="Lydia Mei">
+
+<title>Sports Prediction Market Reliability – STA 9750 Submission Material</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+</style>
+
+
+<script src="site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="site_libs/quarto-nav/headroom.min.js"></script>
+<script src="site_libs/clipboard/clipboard.min.js"></script>
+<script src="site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="site_libs/quarto-search/fuse.min.js"></script>
+<script src="site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="./">
+<script src="site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="site_libs/quarto-html/popper.min.js"></script>
+<script src="site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="site_libs/quarto-html/anchor.min.js"></script>
+<link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="site_libs/bootstrap/bootstrap-8c4e51ebe7933603b7defc43fe25e84c.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<style>
+.question-box {
+  background-color: #e6f1ef;
+  border-left: 8px solid #008568;
+  border-radius: 6px;
+  padding: 8px 35px;
+  color: #163d4d;
+  font-size: 26px;
+  font-weight: bold;
+  margin-bottom: 20px;
+}
+
+.question-box p {
+margin: 0;
+}
+
+h5 {
+color: #008568;
+margin-top: 45px;
+margin-bottom: 10px;
+}
+</style>
+
+
+</head>
+
+<body class="nav-fixed fullcontent quarto-light">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a class="navbar-brand" href="./index.html">
+    <span class="navbar-title">STA 9750 Submission Material</span>
+    </a>
+  </div>
+        <div class="quarto-navbar-tools tools-end">
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+<!-- margin-sidebar -->
+    
+<!-- main -->
+<main class="content" id="quarto-document-content">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title">Sports Prediction Market Reliability</h1>
+<p class="subtitle lead">When are sports prediction markets most reliable, and what factors explain differences in their accuracy?</p>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    <div>
+    <div class="quarto-title-meta-heading">Authors</div>
+    <div class="quarto-title-meta-contents">
+             <p>Shane Jason Viola </p>
+             <p>Mai Anh Tran </p>
+             <p>Kimberly Jonas </p>
+             <p>Lydia Mei </p>
+          </div>
+  </div>
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<p><br></p>
+<section id="introduction" class="level2">
+<h2 class="anchored" data-anchor-id="introduction">Introduction</h2>
+<p>Prediction markets such as Kalshi allow participants to trade contracts based on real-world events. As these markets become increasingly popular, particularly in sports, evaluating prediction reliability has become important. Previous research examined sports prediction market performance, but less is known about accuracy across different sports and market conditions. Understanding differences in sport characteristics, competition structure, and market activity can help identify the factors that impact sports market reliability.</p>
+<p>This project investigates the overarching question: <em>When are sports prediction markets most reliable, and what game and market conditions explain differences in their accuracy?</em></p>
+<p>The analysis focuses on four sports: basketball (NBA), football (NFL), tennis (ATP and WTA), and mixed martial arts (UFC). Four specific research questions were created to examine the factors.</p>
+<p>The first set of specific questions focuses on game characteristics:</p>
+<ul>
+<li>How does prediction accuracy vary between sports?</li>
+<li>Does prediction accuracy vary between team and individual sports?</li>
+</ul>
+<p>The second set examines market conditions:</p>
+<ul>
+<li>How does prediction timing affect accuracy?</li>
+<li>How does accuracy differ between favorites and underdogs?</li>
+</ul>
+<p>Together, these questions will provide a framework for evaluating sports prediction market reliability across different environments and conditions.</p>
+<p><br></p>
+</section>
+<section id="prior-work" class="level2">
+<h2 class="anchored" data-anchor-id="prior-work">Prior Work</h2>
+<p>Three relevant studies provided a foundation for understanding the predictive performance of sports betting and prediction markets.</p>
+<p>Kain and Logan (2012) in, “Are Sports Betting Markets Prediction Markets? Evidence From a New Test”, examined traditional sports betting markets for the NFL and NBA. They concluded that NFL predictions were more accurate than the NBA. More recently, Cotti (2026), in “Prediction Markets vs.&nbsp;Sportsbooks: A Comparison of NFL Forecast Accuracy”, found that Kalshi produced slightly more accurate predictions than DraftKings. A third study, “Calibration in Prediction Markets: Theory and Evidence” by Kagan and Baiocchi (2026), evaluated predictive accuracy across Kalshi’s market categories using the Brier score. However, all sports were grouped into a single category, limiting the ability to identify differences across individual sports.</p>
+<p>These studies contributed towards understanding prediction market accuracy, but leave room to further investigate the conditions under which sports markets are most reliable. This project builds upon prior research by examining four dimensions of predictive accuracy within Kalshi: differences across sports, team versus individual competitions, effects of prediction timing, and favorites versus underdogs.</p>
+<p><br></p>
+</section>
+<section id="data-sources" class="level2">
+<h2 class="anchored" data-anchor-id="data-sources">Data Sources</h2>
+<p>The primary data source was the Kalshi API, which provided event information and historical market prices. Event data included details such as event tickers, event results, completion statuses, and market titles. These variables helped identify participating teams or players, distinguish individual contracts, and determine market outcomes.</p>
+<p>Historical price records contained the closest one-minute candlestick observation to the 1-2 hour window before the event start time. Market prices were used as the implied probability and were compared against actual sporting outcomes across different time intervals.</p>
+<p><img src="docs/images/sports/dataset_summary.png" class="img-fluid"></p>
+<p>The dataset contained 11,235 unique events with 22,470 total markets across all four sports. After passing all the validation checks, over 510,000 valid price records were retained.</p>
+<p>A limitation of the Kalshi data was the absence of actual event start times, which were necessary to identify market prices at specific cutoff times. To address this, ESPN API endpoints were used to retrieve event start times.</p>
+<p>While joining the data, some Kalshi records could not be matched to the ESPN data. These unmatched records included canceled events and other records without a corresponding ESPN competition. Therefore, some markets were excluded from the final analysis and match rates varied across the four sports.</p>
+<p>An additional limitation applied to UFC events. ESPN provided the same start time for individual fights on the same event card. Therefore, cutoff prices were based on the overall event start time, rather than each individual fight. These limitations should be considered when interpreting the results.</p>
+<p><br></p>
+</section>
+<section id="specific-questions-and-findings" class="level2">
+<h2 class="anchored" data-anchor-id="specific-questions-and-findings">Specific Questions and Findings</h2>
+<div class="question-box">
+<p>Specific Question 1: How Does Prediction Accuracy Vary Across Sports</p>
+</div>
+<div style="margin-bottom: 35px;">
+<a href="https://shanejasonviola.github.io/STA9750-2026-FALL/individual_report.html">Individual Report - Shane Jason Viola</a>
+</div>
+<section id="methodology" class="level5">
+<h5 class="anchored" data-anchor-id="methodology">Methodology</h5>
+<p>To determine how prediction accuracy varies across sports, pre-event predictions across the four sports were evaluated using Kalshi market prices recorded an hour before each event’s start time. Prediction accuracy was measured using the Brier score, which evaluates the difference between predicted probability and actual outcome. A score of 0 indicates perfect prediction, while a score of 1 represents the worst possible prediction. A 50/50 probability forecast served as the baseline comparison, with a Brier score of 0.25. Each sport’s percentage improvement was calculated as the reduction in Brier score relative to this baseline.</p>
+</section>
+<section id="results-and-interpretation" class="level5">
+<h5 class="anchored" data-anchor-id="results-and-interpretation">Results and Interpretation</h5>
+<p>All four sports performed better than the 50/50 baseline, but prediction accuracy varied considerably. Basketball and Tennis recorded the lowest Brier scores of 0.1997 and 0.2022, representing improvements of 20.1% and 19.1% respectively. Football recorded a Brier score of 0.2239, representing a 10.4% improvement, while UFC obtained the highest Brier score of 0.2262, with a 9.5% improvement.</p>
+<p><img src="docs/images/sports/SQ1_plot.png" class="img-fluid"></p>
+<p>These differences may reflect various factors in competitive structure and matchup predictability. UFC matchups are often designed to be more competitive, potentially increasing uncertainty. In tennis, tournament draws and seeding systems can result in highly ranked players facing lower-ranked opponents in early rounds, potentially resulting in more predictable outcomes.</p>
+<p><br></p>
+<div class="question-box">
+<p>Specific Question 2: Does Prediction Accuracy Vary Between Team and Individual Sports?</p>
+</div>
+<div style="margin-bottom: 35px;">
+<a href="https://maianhtran666.github.io/STA9750-2026-FALL/individual_report.html">Individual Report - Mai Anh Tran</a>
+</div>
+</section>
+<section id="methodology-1" class="level5">
+<h5 class="anchored" data-anchor-id="methodology-1">Methodology</h5>
+<p>The NBA and NFL were classified as team sports, while tennis and UFC were grouped as individual sports. Using Kalshi prices recorded one hour before each event, the Brier score and percentage improvement over a 50/50 forecast were calculated for each group.</p>
+</section>
+<section id="results-and-interpretation-1" class="level5">
+<h5 class="anchored" data-anchor-id="results-and-interpretation-1">Results and Interpretation</h5>
+<p>The two groups performed relatively similarly. Team sports recorded an average Brier score of 0.2070, representing a 17.22% improvement. Individual sports recorded an average Brier score of 0.2001, representing a 19.97% improvement. However, variation within each group was much larger.</p>
+<p><img src="docs/images/sports/Q2_team_vs_individual.png" class="img-fluid"></p>
+<p>These findings suggest that whether a sport involves teams or individual participants has little influence on prediction accuracy. Sport-specific factors, such as scoring structure, sample size, and market liquidity, may play a more important role. The distinction between team and individual sports alone is too broad and insufficient to explain differences in market reliability.</p>
+<p><br></p>
+<div class="question-box">
+<p>Specific Question 3: How does timing of the prediction affect accuracy?</p>
+</div>
+<div style="margin-bottom: 35px;">
+<a href="https://kjonass9.github.io/STA9750-2026-FALL/individual_report.html">Individual Report - Kimberly Jonas</a>
+</div>
+</section>
+<section id="methodology-2" class="level5">
+<h5 class="anchored" data-anchor-id="methodology-2">Methodology</h5>
+<p>This analysis investigates if the availability of information over time affects prediction market performance, and if prediction markets become more reliable as additional information is incorporated into market prices.</p>
+<p>Predictions were grouped into four time windows: one week (168 hours) to 72 hours before the event, 72 to 24 hours before the event, within the final 24 hours, and during live competition. Predictions with an implied probability of 50% or greater were classified as “yes”, while predictions below 50% were classified as a “no”. Accuracy was calculated as the percentage of predictions that correctly matched the outcome.</p>
+</section>
+<section id="results-and-interpretation-2" class="level5">
+<h5 class="anchored" data-anchor-id="results-and-interpretation-2">Results and Interpretation</h5>
+<p><img src="docs/images/sports/sq3_classification accuracy.png" class="img-fluid"></p>
+<p>Across all four sports, prediction accuracy generally improved as events approached and more information became available. NBA accuracy increased from 63.4% to 88.4% during live competition. NFL accuracy remained relatively stable before events (~62%), but increased during games (87.2%). UFC accuracy improved from 68.9% before the fight to 70.5% during live competition. Tennis began with an accuracy rate of 77.2% and eventually reached 89.5% during live matches.</p>
+<p>The analysis also found that timing had a statistically significant effect on prediction accuracy across all four sports, with p-values below 0.001.</p>
+<p>Overall, the findings establish that prediction timing has a significant influence on market reliability. Prediction markets incorporate information before sporting events begin, but the largest improvements in forecast accuracy occur once real-time information becomes available. Live prediction markets can be more informative than pre-event markets, particularly when the event itself provides new information about the likely outcome.</p>
+<p><br></p>
+<div class="question-box">
+<p>Specific Question 4: How does accuracy differ between favorites vs.&nbsp;underdogs?</p>
+</div>
+<div style="margin-bottom: 35px;">
+<a href="https://lydiameiii.github.io/STA9750-2026-FALL/individual_report.html">Individual Report - Lydia Mei</a>
+</div>
+</section>
+<section id="methodology-3" class="level5">
+<h5 class="anchored" data-anchor-id="methodology-3">Methodology</h5>
+<p>The final specific question examined whether prediction accuracy differs between favorites and underdogs. To investigate this, each team and player was classified using market prices one hour before the event. Teams and players with market probabilities above 50% were classified as favorites, while those with probabilities below 50% were classified as underdogs. Events with exactly 50% probabilities were excluded because a classification could not be made.</p>
+<p>The two measures used to evaluate prediction accuracy were the Brier score and calibration. The Brier score measures the squared difference between predicted probabilities and actual outcomes, with greater penalties for confident but incorrect predictions. Calibration measures whether predicted probabilities reflect actual win frequencies. For example, teams or players assigned a 70% probability of winning should win approximately 70% of the time.</p>
+</section>
+<section id="results-and-interpretation-3" class="level5">
+<h5 class="anchored" data-anchor-id="results-and-interpretation-3">Results and Interpretation</h5>
+<p><img src="docs/images/sports/sq4_brier_score_table.png" class="img-fluid"></p>
+<p>Favorites had a Brier score of 0.2005, with a predicted win rate slightly higher than the actual win rate of 68.5%. Underdogs had a slightly worse score of 0.2006, with a predicted win rate marginally higher than the actual win rate of 31.5%. These results indicate almost identical overall accuracy when evaluating favorites and underdogs.</p>
+<p><br></p>
+<p><img src="docs/images/sports/sq4_calibration_plot.png" class="img-fluid"></p>
+<p>In the visualization, the dashed line represents perfect calibration, the red line represents underdogs, and the blue line represents favorites. Points closer to the dashed line indicate that predicted probabilities closely matched actual outcomes.</p>
+<p>Both underdogs and favorites generally followed the perfect calibration line closely. However, certain probability ranges showed small deviations, revealing instances where the market misjudged outcomes.</p>
+<p><br></p>
+<p>To investigate further, events were divided into three confidence tiers:</p>
+<ul>
+<li><span style="color: #247BA0; font-size: 1.2em; font-weight: 800;">Competitive:</span> Favorites between 50% and 60% and underdogs between 40% and 50%.</li>
+<li><span style="color: #247BA0; font-size: 1.2em; font-weight: 800;">Moderate:</span> More established favorites between 60% and 75% and underdogs between 25% and 40%.</li>
+<li><span style="color: #247BA0; font-size: 1.2em; font-weight: 800;">Uneven:</span> Substantial differences, with favorites exceeding 75% and underdogs below 25%.</li>
+</ul>
+<p><img src="docs/images/sports/sq4_confidence_tier_calibration.png" class="img-fluid"></p>
+<p>The largest calibration deviations occurred in the Competitive confidence tier, where underdogs won more frequently than predicted. For example, underdogs had an average predicted win probability of 40% but actually won 43.8% of the time.</p>
+<p>In comparison, the Moderate and Uneven confidence tiers followed perfect calibration very closely, with the largest observed deviations reaching approximately three percentage points. This suggests that the market struggles more when evaluating closely matched competitors.</p>
+<p>Overall, prediction markets were similarly accurate for favorites and underdogs, but calibration varied across probability ranges.</p>
+<p><br></p>
+</section>
+</section>
+<section id="key-findings" class="level2">
+<h2 class="anchored" data-anchor-id="key-findings">Key Findings</h2>
+<ul>
+<li><p><span style="color: #247BA0; font-size: 1.2em; font-weight: 800;">Sport:</span> NBA and tennis markets improved approximately 19–20% over the 50/50 baseline, compared to 11–16% for NFL and UFC markets.</p></li>
+<li><p><span style="color: #247BA0; font-size: 1.2em; font-weight: 800;">Competition Type:</span> Individual and team sports showed similar improvements (20.0% versus 17.2%). Larger differences within each group suggest that competition type alone does not drive prediction accuracy.</p></li>
+<li><p><span style="color: #247BA0; font-size: 1.2em; font-weight: 800;">Prediction Timing:</span> Timing significantly affected accuracy across all four sports. Predictions generally improved as events approached, with the greatest improvements during live competition, highlighting the importance of real-time information.</p></li>
+<li><p><span style="color: #247BA0; font-size: 1.2em; font-weight: 800;">Favorites vs.&nbsp;Underdogs:</span> Favorites and underdogs demonstrated similar overall accuracy, but calibration varied across matchup types. The most notable deviation occurred in the Competitive confidence tier, suggesting that markets struggle more when evaluating closely matched competitors.</p></li>
+</ul>
+<p><br></p>
+</section>
+<section id="future-work" class="level2">
+<h2 class="anchored" data-anchor-id="future-work">Future Work</h2>
+<p><span style="color: #247BA0; font-size: 1.2em; font-weight: 800;">Expanding the Dataset:</span> Incorporating additional years of historical prediction market data would increase sample sizes and help determine whether the observed patterns remain consistent over time.</p>
+<p><span style="color: #247BA0; font-size: 1.2em; font-weight: 800;">Broadening Sports Coverage:</span> Including additional sports and leagues, such as soccer, baseball, hockey, and golf, would help researchers determine whether the findings generalize across different competitive structures.</p>
+<p><span style="color: #247BA0; font-size: 1.2em; font-weight: 800;">Accounting for Team and Player Strength:</span> Incorporating detailed measures of competitive strength can help better explain differences in predictive performance. Variables such as historical win-loss records, player statistics, and team rankings could provide additional context when evaluating market predictions.</p>
+<p><span style="color: #247BA0; font-size: 1.2em; font-weight: 800;">Comparing Prediction Market Platforms:</span> The analysis focuses primarily on Kalshi, so it is difficult to determine whether the observed patterns are unique to this platform or reflect broader characteristics of sports forecasting markets. Comparing Kalshi with traditional sportsbooks and other prediction market platforms would provide insight into differences in pricing, liquidity, participant behavior, and information processing.</p>
+<p><br></p>
+</section>
+<section id="conclusion" class="level2">
+<h2 class="anchored" data-anchor-id="conclusion">Conclusion</h2>
+<p>Overall, the findings demonstrate that sports prediction markets provide reliable forecasts. However, the performance varies across sports and prediction timing. NBA and tennis markets were more accurate than NFL and UFC markets, while the distinction between team and individual sports had minimal impact on the market. Prediction accuracy generally improved for all four sports closer to event start times, while the market predicted favorites and underdogs with similar overall accuracy. The results highlight that sport characteristics, prediction timing, and matchup competitiveness all provide important context for understanding forecast performance.</p>
+<p><br></p>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">References</h2>
+<ul>
+<li>Cotti, D. (2026). Prediction markets vs.&nbsp;sportsbooks: A comparison of NFL forecast accuracy [Senior thesis, Claremont McKenna College]. Scholarship @ Claremont. https://scholarship.claremont.edu/cmc_theses/4214</li>
+<li>ESPN API: Free Sports Data for scores, Stats &amp; News. (n.d.-a). https://site.api.espn.com/apis/site/v2/sports/mma/ufc/scoreboard</li>
+<li>ESPN API: Free Sports Data for scores, Stats &amp; News. (n.d.-b). https://site.api.espn.com/apis/site/v2/sports/tennis</li>
+<li>ESPN API: Free Sports Data for scores, Stats &amp; News. (n.d.-c). https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard</li>
+<li>ESPN API: Free Sports Data for scores, Stats &amp; News. (n.d.-d). https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard</li>
+<li>Kagan, N., &amp; Baiocchi, R. (2026). Calibration in Prediction Markets: Theory and Evidence. https://doi.org/10.2139/ssrn.7355520</li>
+<li>Kain, K. J., &amp; Logan, T. D. (2012). Are Sports Betting Markets Prediction Markets? Journal of Sports Economics, 15(1), 45–63. https://doi.org/10.1177/1527002512437744</li>
+<li>Kalshi. (n.d.). API Documentation. https://docs.kalshi.com/welcome</li>
+</ul>
+
+
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/lydiameiii\.github\.io\/STA9750-2026-FALL\/");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+
+
+
+
+</body></html>
