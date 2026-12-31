@@ -74,7 +74,7 @@ The primary data source was the Kalshi API, which provided event information and
 
 Historical price records contained the closest one-minute candlestick observation to the 1-2 hour window before the event start time. Market prices were used as the implied probability and were compared against actual sporting outcomes across different time intervals.
 
-![](docs/images/sports/dataset_summary.png)
+![](images/sports/dataset_summary.png)
 
 The dataset contained 11,235 unique events with 22,470 total markets across all four sports. After passing all the validation checks, over 510,000 valid price records were retained.
 
@@ -103,7 +103,7 @@ To determine how prediction accuracy varies across sports, pre-event predictions
 
 All four sports performed better than the 50/50 baseline, but prediction accuracy varied considerably. Basketball and Tennis recorded the lowest Brier scores of 0.1997 and 0.2022, representing improvements of 20.1% and 19.1% respectively. Football recorded a Brier score of 0.2239, representing a 10.4% improvement, while UFC obtained the highest Brier score of 0.2262, with a 9.5% improvement.
 
-![](docs/images/sports/SQ1_plot.png)
+![](images/sports/SQ1_plot.png)
 
 These differences may reflect various factors in competitive structure and matchup predictability. UFC matchups are often designed to be more competitive, potentially increasing uncertainty. In tennis, tournament draws and seeding systems can result in highly ranked players facing lower-ranked opponents in early rounds, potentially resulting in more predictable outcomes. 
 
@@ -123,7 +123,7 @@ The NBA and NFL were classified as team sports, while tennis and UFC were groupe
 
 The two groups performed relatively similarly. Team sports recorded an average Brier score of 0.2070, representing a 17.22% improvement. Individual sports recorded an average Brier score of 0.2001, representing a 19.97% improvement. However, variation within each group was much larger.
 
-![](docs/images/sports/Q2_team_vs_individual.png)
+![](images/sports/Q2_team_vs_individual.png)
 
 These findings suggest that whether a sport involves teams or individual participants has little influence on prediction accuracy. Sport-specific factors, such as scoring structure, sample size, and market liquidity, may play a more important role. The distinction between team and individual sports alone is too broad and insufficient to explain differences in market reliability.
 
@@ -143,7 +143,7 @@ Predictions were grouped into four time windows: one week (168 hours) to 72 hour
 
 ##### Results and Interpretation
 
-![](docs/images/sports/sq3_classification accuracy.png)
+![](images/sports/sq3_classification accuracy.png)
 
 Across all four sports, prediction accuracy generally improved as events approached and more information became available. NBA accuracy increased from 63.4% to 88.4% during live competition. NFL accuracy remained relatively stable before events (~62%), but increased during games (87.2%). UFC accuracy improved from 68.9% before the fight to 70.5% during live competition. Tennis began with an accuracy rate of 77.2% and eventually reached 89.5% during live matches.
 
@@ -167,13 +167,13 @@ The two measures used to evaluate prediction accuracy were the Brier score and c
 
 ##### Results and Interpretation
 
-![](docs/images/sports/sq4_brier_score_table.png)
+![](images/sports/sq4_brier_score_table.png)
 
 Favorites had a Brier score of 0.2005, with a predicted win rate slightly higher than the actual win rate of 68.5%. Underdogs had a slightly worse score of 0.2006, with a predicted win rate marginally higher than the actual win rate of 31.5%. These results indicate almost identical overall accuracy when evaluating favorites and underdogs.
 
 <br>
 
-![](docs/images/sports/sq4_calibration_plot.png)
+![](images/sports/sq4_calibration_plot.png)
 
 In the visualization, the dashed line represents perfect calibration, the red line represents underdogs, and the blue line represents favorites. Points closer to the dashed line indicate that predicted probabilities closely matched actual outcomes.
 
@@ -190,7 +190,7 @@ More established favorites between 60% and 75% and underdogs between 25% and 40%
 - <span style="color: #247BA0; font-size: 1.2em; font-weight: 800;">Uneven:</span>
 Substantial differences, with favorites exceeding 75% and underdogs below 25%.
 
-![](docs/images/sports/sq4_confidence_tier_calibration.png)
+![](images/sports/sq4_confidence_tier_calibration.png)
 
 The largest calibration deviations occurred in the Competitive confidence tier, where underdogs won more frequently than predicted. For example, underdogs had an average predicted win probability of 40% but actually won 43.8% of the time.
 
